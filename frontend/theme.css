@@ -1,0 +1,493 @@
+/* ==========================================================================
+   TransAI Institutional Fintech Design System (Hygienic CSS Custom Properties)
+   - Dark Mode is the default (obsidian-graphite + champagne gold + emerald).
+   - Light Mode is a crisp Swiss private-wealth palette.
+   - Edit ONLY the tokens in :root / [data-theme="dark"] to restyle globally.
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap');
+
+/* --------------------------------------------------------------------------
+   LIGHT MODE TOKENS (Warm Parchment & Burnished Bronze Private Wealth)
+   -------------------------------------------------------------------------- */
+:root {
+  /* Surfaces */
+  --bg-canvas: #f5f1e9;
+  --bg-canvas-glow: radial-gradient(960px 380px at 50% -80px, rgba(181, 104, 34, 0.08), transparent 72%);
+  --bg-surface: #fffdf9;
+  --bg-surface-2: #f8f4ec;
+  --bg-surface-hover: #efe9dc;
+  --bg-header: rgba(255, 253, 249, 0.92);
+  --table-stripe: rgba(31, 27, 23, 0.02);
+
+  /* Market Tape */
+  --tape-bg: #1c1814;
+  --tape-text: #f4efe6;
+  --tape-muted: #a69c8e;
+  --tape-divider: rgba(244, 239, 230, 0.1);
+  --tape-pos: #4ade80;
+  --tape-neg: #f87171;
+
+  /* Hairline Borders */
+  --border-subtle: rgba(44, 35, 25, 0.09);
+  --border-strong: rgba(44, 35, 25, 0.17);
+  --border-focus: #b56822;
+  --card-top-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+
+  /* Typography */
+  --text-primary: #1f1a15;
+  --text-secondary: #534a40;
+  --text-muted: #7b7166;
+  --text-inverse: #fffdf9;
+
+  /* Brand & Warm Copper-Gold Accent */
+  --brand-primary: #2a2119;
+  --brand-primary-hover: #3f3124;
+  --brand-soft-bg: rgba(181, 104, 34, 0.09);
+  --brand-soft-border: rgba(181, 104, 34, 0.25);
+  --brand-soft-text: #945217;
+
+  --accent-gold: #b56822;
+  --accent-gold-bright: #d48335;
+  --accent-gold-bg: rgba(181, 104, 34, 0.09);
+  --accent-gold-border: rgba(181, 104, 34, 0.25);
+
+  /* Semantic Financial States */
+  --pos-text: #147347;
+  --pos-bg: rgba(20, 115, 71, 0.09);
+  --pos-border: rgba(20, 115, 71, 0.24);
+
+  --neg-text: #bd2d24;
+  --neg-bg: rgba(189, 45, 36, 0.08);
+  --neg-border: rgba(189, 45, 36, 0.22);
+
+  --warn-text: #a35a08;
+  --warn-bg: rgba(163, 90, 8, 0.09);
+  --warn-border: rgba(163, 90, 8, 0.25);
+
+  --info-text: #1f5c8f;
+  --info-bg: rgba(31, 92, 143, 0.08);
+  --info-border: rgba(31, 92, 143, 0.22);
+
+  --purple-text: #7c3aed;
+  --purple-bg: rgba(124, 58, 237, 0.08);
+  --purple-border: rgba(124, 58, 237, 0.22);
+
+  /* Elevation & Geometry */
+  --shadow-sm: 0 1px 2px rgba(31, 26, 21, 0.05);
+  --shadow-card: 0 1px 3px rgba(31, 26, 21, 0.04), 0 6px 20px rgba(31, 26, 21, 0.04);
+  --shadow-elevated: 0 20px 50px rgba(31, 26, 21, 0.18);
+  --radius-card: 12px;
+  --radius-control: 8px;
+
+  /* Charts & PDF */
+  --chart-grid: rgba(44, 35, 25, 0.08);
+  --chart-text: #534a40;
+  --pdf-backdrop: #e8e2d7;
+}
+
+/* --------------------------------------------------------------------------
+   DARK MODE TOKENS (DEFAULT — Warm Andes Charcoal & Burnished Copper-Amber)
+   Zero harsh cold blue light — warm ivory text & amber/copper accents.
+   -------------------------------------------------------------------------- */
+[data-theme="dark"] {
+  /* Surfaces */
+  --bg-canvas: #110f0d;
+  --bg-canvas-glow: radial-gradient(1050px 440px at 50% -100px, rgba(224, 157, 74, 0.09), transparent 72%);
+  --bg-surface: #1a1714;
+  --bg-surface-2: #221e1a;
+  --bg-surface-hover: #2b2620;
+  --bg-header: rgba(19, 16, 14, 0.88);
+  --table-stripe: rgba(246, 242, 234, 0.02);
+
+  /* Market Tape */
+  --tape-bg: #0c0a09;
+  --tape-text: #f3ede2;
+  --tape-muted: #9a8f80;
+  --tape-divider: rgba(246, 242, 234, 0.08);
+  --tape-pos: #4ade80;
+  --tape-neg: #f87171;
+
+  /* Hairline Borders & Warm Top Highlight */
+  --border-subtle: rgba(246, 242, 234, 0.08);
+  --border-strong: rgba(246, 242, 234, 0.15);
+  --border-focus: #e09d4a;
+  --card-top-highlight: inset 0 1px 0 rgba(255, 244, 224, 0.05);
+
+  /* Typography (Warm Ivory — zero eye strain) */
+  --text-primary: #f6f2ea;
+  --text-secondary: #c5bbb0;
+  --text-muted: #8f8578;
+  --text-inverse: #14110e;
+
+  /* Brand & Warm Copper-Gold Accent */
+  --brand-primary: #e09d4a;
+  --brand-primary-hover: #eeb164;
+  --brand-soft-bg: rgba(224, 157, 74, 0.12);
+  --brand-soft-border: rgba(224, 157, 74, 0.28);
+  --brand-soft-text: #f2bc72;
+
+  --accent-gold: #e09d4a;
+  --accent-gold-bright: #f4c17a;
+  --accent-gold-bg: rgba(224, 157, 74, 0.12);
+  --accent-gold-border: rgba(224, 157, 74, 0.28);
+
+  /* Semantic Financial States */
+  --pos-text: #4ade80;
+  --pos-bg: rgba(74, 222, 128, 0.1);
+  --pos-border: rgba(74, 222, 128, 0.25);
+
+  --neg-text: #f87171;
+  --neg-bg: rgba(248, 113, 113, 0.11);
+  --neg-border: rgba(248, 113, 113, 0.26);
+
+  --warn-text: #fbbf24;
+  --warn-bg: rgba(251, 191, 36, 0.11);
+  --warn-border: rgba(251, 191, 36, 0.26);
+
+  --info-text: #7dd3fc;
+  --info-bg: rgba(125, 211, 252, 0.1);
+  --info-border: rgba(125, 211, 252, 0.24);
+
+  --purple-text: #d8b4fe;
+  --purple-bg: rgba(216, 180, 254, 0.1);
+  --purple-border: rgba(216, 180, 254, 0.24);
+
+  /* Elevation & Geometry */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.38);
+  --shadow-elevated: 0 24px 60px rgba(0, 0, 0, 0.72);
+
+  /* Charts & PDF */
+  --chart-grid: rgba(246, 242, 234, 0.065);
+  --chart-text: #b8aea0;
+  --pdf-backdrop: #0a0908;
+}
+
+/* ==========================================================================
+   BASE TYPOGRAPHY & CANVAS
+   ========================================================================== */
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--bg-canvas);
+  background-image: var(--bg-canvas-glow);
+  background-attachment: fixed;
+  color: var(--text-primary);
+  font-size: 14.5px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.font-display {
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+
+.font-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Scrollbars */
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+/* ==========================================================================
+   HEADER & INSTITUTIONAL MARKET TAPE
+   ========================================================================== */
+.app-header {
+  background: var(--bg-header);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.market-tape {
+  background: var(--tape-bg);
+  color: var(--tape-text);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.tape-item + .tape-item { border-left: 1px solid var(--tape-divider); }
+.tape-label { color: var(--tape-muted); }
+.tape-pos { color: var(--tape-pos); }
+.tape-neg { color: var(--tape-neg); }
+
+.editorial-header {
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 16px;
+}
+
+/* ==========================================================================
+   SURFACES, KPI STRIPS & INTERACTIVE CARDS
+   ========================================================================== */
+.surface-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card), var(--card-top-highlight);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.surface-card-interactive:hover {
+  border-color: var(--border-strong);
+}
+
+.surface-subtle {
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+/* Sleek architectural KPI cards (hairline + subtle accent dot, zero dated thick borders) */
+.kpi-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card), var(--card-top-highlight);
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+.kpi-card:hover {
+  border-color: var(--border-strong);
+}
+
+/* ==========================================================================
+   SEMANTIC COLORS & STATUS PILLS
+   ========================================================================== */
+.txt-primary { color: var(--text-primary); }
+.txt-secondary { color: var(--text-secondary); }
+.txt-muted { color: var(--text-muted); }
+.txt-gold { color: var(--accent-gold); }
+.txt-pos { color: var(--pos-text); }
+.txt-neg { color: var(--neg-text); }
+.txt-warn { color: var(--warn-text); }
+.txt-info { color: var(--info-text); }
+
+.pill-pos { background: var(--pos-bg); color: var(--pos-text); border: 1px solid var(--pos-border); }
+.pill-neg { background: var(--neg-bg); color: var(--neg-text); border: 1px solid var(--neg-border); }
+.pill-warn { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); }
+.pill-info { background: var(--info-bg); color: var(--info-text); border: 1px solid var(--info-border); }
+.pill-purple { background: var(--purple-bg); color: var(--purple-text); border: 1px solid var(--purple-border); }
+.pill-gold { background: var(--accent-gold-bg); color: var(--accent-gold); border: 1px solid var(--accent-gold-border); }
+.pill-neutral { background: var(--bg-surface-2); color: var(--text-secondary); border: 1px solid var(--border-subtle); }
+
+/* ==========================================================================
+   BUTTONS & CONTROLS
+   ========================================================================== */
+.btn-primary {
+  background: var(--brand-primary);
+  color: var(--text-inverse);
+  font-weight: 600;
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-sm);
+  transition: all 0.15s ease;
+}
+.btn-primary:hover { background: var(--brand-primary-hover); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-secondary {
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  font-weight: 500;
+  border-radius: var(--radius-control);
+  transition: all 0.15s ease;
+}
+.btn-secondary:hover { background: var(--bg-surface-hover); border-color: var(--text-muted); }
+
+.btn-soft {
+  background: var(--brand-soft-bg);
+  color: var(--brand-soft-text);
+  border: 1px solid var(--brand-soft-border);
+  font-weight: 600;
+  border-radius: var(--radius-control);
+  transition: all 0.15s ease;
+}
+.btn-soft:hover { filter: brightness(1.08); }
+
+.input-field {
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.input-field::placeholder { color: var(--text-muted); }
+.input-field:focus {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px var(--brand-soft-bg);
+}
+
+/* ==========================================================================
+   NAVIGATION TABS & SEGMENTED FILTERS
+   ========================================================================== */
+.nav-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-weight: 500;
+  font-size: 13.5px;
+  padding: 7px 13px;
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.nav-tab:hover { background: var(--bg-surface-hover); color: var(--text-primary); }
+.nav-tab-active {
+  background: var(--bg-surface-2) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-strong) !important;
+  font-weight: 600;
+  box-shadow: var(--shadow-sm), inset 0 -2px 0 var(--accent-gold);
+}
+
+.sub-tab {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  padding: 12px 14px;
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s ease;
+}
+.sub-tab:hover { color: var(--text-primary); }
+.sub-tab-active { color: var(--text-primary); font-weight: 600; border-bottom-color: var(--accent-gold); }
+
+/* Segmented Filter Pills */
+.bucket-pill, .filter-pill {
+  border-radius: var(--radius-control);
+  font-weight: 500;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  transition: all 0.15s ease;
+}
+.bucket-pill { padding: 7px 13px; font-size: 13.5px; }
+.bucket-pill:hover, .filter-pill:hover { background: var(--bg-surface-hover); color: var(--text-primary); border-color: var(--border-strong); }
+.bucket-pill-active, .filter-pill-active {
+  background: var(--brand-soft-bg) !important;
+  color: var(--brand-soft-text) !important;
+  border-color: var(--brand-soft-border) !important;
+  font-weight: 600;
+}
+
+.company-row {
+  border-left: 2px solid transparent;
+  transition: background-color 0.14s ease;
+}
+.company-row:hover { background: var(--bg-surface-hover); }
+.company-row-active {
+  background: var(--bg-surface-2) !important;
+  border-left-color: var(--accent-gold) !important;
+}
+
+/* Clickable Page Citation Pill */
+.citation-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--info-bg);
+  color: var(--info-text);
+  border: 1px solid var(--info-border);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.citation-badge:hover { transform: translateY(-1px); filter: brightness(1.1); }
+
+/* ==========================================================================
+   FINANCIAL TABLES
+   ========================================================================== */
+.fin-table thead {
+  background: var(--bg-surface-2);
+  border-bottom: 1px solid var(--border-strong);
+  color: var(--text-muted);
+}
+.fin-table tbody tr {
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background-color 0.12s ease;
+}
+.fin-table tbody tr:nth-child(even) { background: var(--table-stripe); }
+.fin-table tbody tr:hover { background: var(--bg-surface-hover); }
+
+/* ==========================================================================
+   CALENDAR GRID & VISUAL EVENT CHIPS
+   ========================================================================== */
+.cal-day-cell {
+  min-height: 112px;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 8px;
+  transition: background-color 0.12s ease;
+}
+.cal-day-cell:hover { background: var(--bg-surface-2); }
+.cal-day-other { background: var(--bg-canvas); opacity: 0.45; }
+.cal-day-today { background: var(--brand-soft-bg); }
+.cal-today-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--accent-gold);
+  color: var(--text-inverse);
+  font-weight: 700;
+}
+
+.cal-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 7px;
+  border-radius: 6px;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.cal-chip:hover { transform: translateX(1px); filter: brightness(1.12); }
+.cal-chip-resultados { background: var(--info-bg); color: var(--info-text); border: 1px solid var(--info-border); border-left: 3px solid var(--info-text); }
+.cal-chip-publicado { background: var(--pos-bg); color: var(--pos-text); border: 1px solid var(--pos-border); border-left: 3px solid var(--pos-text); }
+.cal-chip-dividendo { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); border-left: 3px solid var(--accent-gold); }
+.cal-chip-junta { background: var(--purple-bg); color: var(--purple-text); border: 1px solid var(--purple-border); border-left: 3px solid var(--purple-text); }
+
+/* ==========================================================================
+   MODALS & PDF DRAWER
+   ========================================================================== */
+.modal-backdrop { background: rgba(4, 6, 10, 0.72); backdrop-filter: blur(6px); }
+.modal-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: var(--shadow-elevated), var(--card-top-highlight);
+}
+
+#pdf-canvas-container { background: var(--pdf-backdrop); }
+#pdf-canvas {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  border-radius: 6px;
+  background: #ffffff;
+}
+@keyframes pdfFlash {
+  0% { box-shadow: 0 0 0 0 rgba(226, 183, 91, 0.9); }
+  50% { box-shadow: 0 0 0 8px rgba(226, 183, 91, 0.25); }
+  100% { box-shadow: 0 0 0 0 rgba(226, 183, 91, 0); }
+}
+.pdf-flash { animation: pdfFlash 0.85s ease-out; }
+
+.hairline-divider > * + * { border-top: 1px solid var(--border-subtle); }
+.border-token { border-color: var(--border-subtle); }

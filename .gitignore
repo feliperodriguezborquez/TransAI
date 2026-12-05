@@ -1,0 +1,22 @@
+# Python & Venv
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Secrets, Local Databases & Downloaded PDFs (NEVER commit)
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite3
+data/
+
+# Legacy local ML checkpoints
+checkpoints/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

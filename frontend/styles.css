@@ -1,0 +1,169 @@
+/* TransAI v3 — Warm Private-Banking Light Theme (High-Readability Boomer-Friendly UX) */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --bg-canvas: #f6f4ef;
+  --bg-card: #ffffff;
+  --border-warm: #e4dfd5;
+  --navy-primary: #16324f;
+  --navy-hover: #0f253c;
+  --text-main: #1e293b;
+  --text-muted: #526071;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-main);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Gentle custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #eeebe4;
+}
+::-webkit-scrollbar-thumb {
+  background: #c7c0b2;
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a89f8e;
+}
+
+/* Reusable warm card */
+.bank-card {
+  background: #ffffff;
+  border: 1px solid var(--border-warm);
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(22, 50, 79, 0.04);
+}
+
+/* Main top navigation tabs */
+.nav-tab {
+  color: #475569;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.nav-tab:hover {
+  background: #eef2f6;
+  color: #16324f;
+}
+.nav-tab-active {
+  background: #16324f !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(22, 50, 79, 0.22);
+}
+
+/* Sub-tabs inside CMF analysis */
+.sub-tab {
+  font-size: 14px;
+  font-weight: 600;
+  color: #64748b;
+  padding: 10px 14px;
+  border-bottom: 3px solid transparent;
+  transition: all 0.15s ease;
+}
+.sub-tab:hover {
+  color: #16324f;
+}
+.sub-tab-active {
+  color: #16324f;
+  border-bottom-color: #16324f;
+}
+
+/* Portfolio bucket filter pills */
+.bucket-pill {
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid #d8d2c5;
+  background: #ffffff;
+  color: #475569;
+  transition: all 0.15s ease;
+}
+.bucket-pill:hover {
+  background: #f1eee7;
+}
+.bucket-pill-active {
+  background: #16324f;
+  color: #ffffff;
+  border-color: #16324f;
+}
+
+/* Sidebar filter pills */
+.filter-pill-active {
+  background: #16324f !important;
+  color: #ffffff !important;
+  border-color: #16324f !important;
+}
+
+.company-row-active {
+  background: #eef4fa;
+  border-left: 4px solid #16324f;
+}
+
+/* Clickable citation pill */
+.citation-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.citation-badge:hover {
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+
+/* Calendar grid cell */
+.cal-day-cell {
+  min-height: 104px;
+  background: #ffffff;
+  border-right: 1px solid #e7e3da;
+  border-bottom: 1px solid #e7e3da;
+  padding: 6px;
+}
+.cal-day-other {
+  background: #faf9f6;
+  color: #94a3b8;
+}
+.cal-day-today {
+  background: #f0f7ff;
+  box-shadow: inset 0 0 0 2px #2563eb;
+}
+
+/* PDF Canvas */
+#pdf-canvas-container {
+  background: #e2e8f0;
+}
+#pdf-canvas {
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+@keyframes pdfFlash {
+  0% { box-shadow: 0 0 0 0 rgba(29, 78, 216, 0.7); }
+  50% { box-shadow: 0 0 0 8px rgba(29, 78, 216, 0.25); }
+  100% { box-shadow: 0 0 0 0 rgba(29, 78, 216, 0); }
+}
+.pdf-flash {
+  animation: pdfFlash 0.85s ease-out;
+}

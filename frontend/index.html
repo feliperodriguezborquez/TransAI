@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TransAI — Inteligencia Bursátil Chile</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
+  <script>
+    // Dark mode by default unless user explicitly chose light
+    (function () {
+      const saved = localStorage.getItem("transai_theme");
+      if (saved !== "light") document.documentElement.setAttribute("data-theme", "dark");
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <link rel="stylesheet" href="/static/theme.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP HEADER & NAVIGATION -->
+  <header class="app-header sticky top-0 z-30">
+    <div class="max-w-[1480px] mx-auto px-5 py-2.5 flex flex-wrap items-center justify-between gap-4">
+
+      <!-- Pure Typographic TransAI Wordmark (Strictly ONE unified word, zero box, rising stock arrow integrated into AI) -->
+      <a href="#" onclick="switchSection('portafolio'); return false;" class="flex flex-col justify-center group" aria-label="TransAI">
+        <svg class="h-8 w-auto overflow-visible" viewBox="0 0 132 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <text x="0" y="28" fill="var(--text-primary)" font-family="'Inter', -apple-system, sans-serif" font-weight="800" font-size="27" letter-spacing="-1.25">Trans<tspan fill="var(--accent-gold)">AI</tspan></text>
+          <!-- Precision rising market arrow integrated across the AI without separating the word -->
+          <path d="M75.5 22 L87 15.5 L94 18.5 L110.5 5.5" stroke="var(--accent-gold-bright)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M104.5 5.5 H110.5 V11.5" stroke="var(--accent-gold-bright)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="text-[9.5px] font-semibold tracking-[0.15em] uppercase txt-muted mt-0.5">
+          Bolsa de Santiago · IPSA · IGPA · CMF
+        </span>
+      </a>
+
+      <!-- 5 Clear Navigation Tabs with Crisp SVG Icons -->
+      <nav class="flex flex-wrap items-center gap-1.5" id="main-nav">
+        <button data-section="portafolio" class="nav-tab nav-tab-active">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+          Mi Portafolio
+        </button>
+        <button data-section="calendario" class="nav-tab">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          Calendario
+        </button>
+        <button data-section="reglas" class="nav-tab">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 7l9-4 9 4M5 12l-2 5h6l-2-5zM19 12l-2 5h6l-2-5z"/></svg>
+          Mis Reglas
+          <span id="nav-alerts-badge" class="hidden px-2 py-0.5 rounded-full bg-red-600 text-white text-xs font-bold">0</span>
+        </button>
+        <button data-section="cmf" class="nav-tab">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          Análisis CMF
+        </button>
+        <button data-section="rubros" class="nav-tab">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          Rubros
+        </button>
+        <button data-section="correo" class="nav-tab">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>
+          Correo y Cartolas
+        </button>
+      </nav>
+
+      <!-- Right Controls: Status + User + Theme Toggle -->
+      <div class="flex items-center gap-2.5">
+        <span id="health-pill" class="hidden xl:inline-flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full pill-neutral">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Conectado
+        </span>
+        <div id="user-session-pill" class="hidden items-center gap-2 text-xs px-3 py-1.5 rounded-full pill-neutral">
+          <span id="user-email-label" class="font-medium max-w-[160px] truncate"></span>
+          <button id="btn-logout" type="button" class="txt-gold font-bold hover:underline">Salir</button>
+        </div>
+        <button id="btn-theme-toggle" type="button" title="Cambiar entre modo claro y modo oscuro"
+          class="btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5">
+          <span id="theme-icon">🌙</span>
+          <span id="theme-label">Oscuro</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- INSTITUTIONAL LIVE CHILEAN MARKET RIBBON -->
+    <div class="market-tape">
+      <div class="max-w-[1480px] mx-auto px-5 py-1.5 flex items-center justify-between gap-4 overflow-x-auto text-xs">
+        <div class="flex items-center gap-2 shrink-0 pr-3 border-r border-white/15">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span class="font-bold tracking-widest uppercase text-[10px] text-[#e2b85e]">Mercado Chile</span>
+        </div>
+        <div id="macro-tape-items" class="flex items-center gap-0 flex-1 overflow-x-auto whitespace-nowrap">
+          <span class="tape-label text-[11px]">Cargando indicadores de mercado (UF, ETF IPSA, Dólar, Cobre)...</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- GLOBAL PROGRESS BAR -->
+  <div id="global-progress" class="hidden pill-info border-x-0 border-t-0 px-6 py-3 flex items-center justify-center gap-3 text-sm font-semibold">
+    <span class="inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></span>
+    <span id="global-progress-text">Procesando...</span>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- SECTION 1: MI PORTAFOLIO (HOME COCKPIT)                   -->
+  <!-- ========================================================= -->
+  <section id="sec-portafolio" class="main-section flex-1 max-w-[1480px] w-full mx-auto px-5 py-6 space-y-6">
+    <!-- Active Rule Alerts Banner -->
+    <div id="home-alerts-banner" class="hidden surface-card p-5 pill-warn space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-bold flex items-center gap-2">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          Alertas activas según tus reglas de compra / venta
+        </h2>
+        <button onclick="switchSection('reglas')" class="text-sm font-bold underline">Ver todas mis reglas →</button>
+      </div>
+      <div id="home-alerts-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </div>
+
+    <!-- Header Row -->
+    <div class="editorial-header flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <div class="text-[11px] font-semibold uppercase tracking-[0.14em] txt-gold">Panel Patrimonial · IPSA / IGPA</div>
+        <h1 class="font-display text-2xl sm:text-[26px] txt-primary mt-0.5">Mi Portafolio y Decisiones</h1>
+        <p class="text-sm txt-muted mt-0.5">Controla tus posiciones, precios objetivo de entrada/salida y alertas automáticas.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-refresh-portfolio" class="btn-secondary px-3.5 py-2 text-xs">↻ Actualizar Precios</button>
+        <button onclick="runRulesEval()" class="btn-secondary px-3.5 py-2 text-xs">⚖ Revisar Reglas</button>
+        <button onclick="openPositionModal()" class="btn-primary px-4 py-2 text-xs">+ Agregar Acción</button>
+      </div>
+    </div>
+
+    <!-- Summary KPI Cards -->
+    <div id="portfolio-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+    <!-- Main Grid: Positions (Left 2/3) + Upcoming Earnings (Right 1/3) -->
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
+      <div class="xl:col-span-2 space-y-4">
+        <div class="flex flex-wrap items-center gap-2" id="bucket-filters">
+          <button data-bucket="ALL" class="bucket-pill bucket-pill-active">Todas</button>
+          <button data-bucket="TENGO" class="bucket-pill">En Portafolio (Tengo)</button>
+          <button data-bucket="QUIERO_COMPRAR" class="bucket-pill">Quiero Comprar</button>
+          <button data-bucket="QUIERO_VENDER" class="bucket-pill">Quiero Vender</button>
+          <button data-bucket="OBSERVANDO" class="bucket-pill">Observando</button>
+        </div>
+
+        <div id="portfolio-cards" class="space-y-3.5"></div>
+      </div>
+
+      <!-- Upcoming Earnings Mini-Widget -->
+      <div class="surface-card p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold txt-primary">Próximos Resultados</h2>
+          <button onclick="switchSection('calendario')" class="text-xs font-bold txt-info hover:underline">Ver calendario →</button>
+        </div>
+        <p class="text-xs txt-muted">Fechas estimadas y confirmadas de entrega de resultados y cortes de dividendos.</p>
+        <div id="home-upcoming-events" class="space-y-2.5"></div>
+        <button onclick="syncCalendarFromUI()" class="btn-secondary w-full py-2.5 text-xs">
+          ↻ Actualizar fechas desde el mercado
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- SECTION 2: CALENDARIO DE RESULTADOS                       -->
+  <!-- ========================================================= -->
+  <section id="sec-calendario" class="main-section hidden flex-1 max-w-[1480px] w-full mx-auto px-5 py-6 space-y-6">
+    <div class="editorial-header flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <div class="text-[11px] font-semibold uppercase tracking-[0.14em] txt-gold">Agenda Bursátil · IPSA / IGPA</div>
+        <h1 class="font-display text-2xl sm:text-[26px] txt-primary mt-0.5">Calendario de Resultados y Dividendos</h1>
+        <p class="text-sm txt-muted mt-0.5">Entregas trimestrales CMF, fechas de corte de dividendos y juntas de accionistas.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="btn-secondary inline-flex items-center gap-2 px-3 py-2 text-xs cursor-pointer">
+          <input id="cal-only-mine" type="checkbox" class="w-3.5 h-3.5 rounded" />
+          <span>Solo mis empresas</span>
+        </label>
+        <button onclick="syncCalendarFromUI()" class="btn-secondary px-3.5 py-2 text-xs">↻ Actualizar Fechas</button>
+        <button onclick="openCalEventModal()" class="btn-primary px-4 py-2 text-xs">+ Anotar Fecha</button>
+      </div>
+    </div>
+
+    <div class="surface-card overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-token flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <button id="cal-prev-month" class="btn-secondary px-2.5 py-1.5 text-xs">←</button>
+          <h2 id="cal-month-title" class="font-display text-lg txt-primary min-w-[175px] text-center capitalize">Mes</h2>
+          <button id="cal-next-month" class="btn-secondary px-2.5 py-1.5 text-xs">→</button>
+        </div>
+
+        <!-- Interactive Type Filter Pills (Visual + Filterable!) -->
+        <div class="flex flex-wrap items-center gap-2 text-xs font-bold" id="cal-type-filters">
+          <button data-caltype="ALL" class="bucket-pill bucket-pill-active px-3 py-1.5 text-xs">
+            Todos <span id="cal-cnt-all" class="ml-1 opacity-75 font-num"></span>
+          </button>
+          <button data-caltype="RESULTADOS" class="bucket-pill px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 txt-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M3 3v18h18"/><path d="M7 16v-4M12 16V8M17 16v-6"/></svg>
+            Resultados <span id="cal-cnt-res" class="opacity-75 font-num"></span>
+          </button>
+          <button data-caltype="DIVIDENDO" class="bucket-pill px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 txt-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c0-1.1-1.1-2-2.5-2s-2.5.9-2.5 2 1.1 2 2.5 2 2.5.9 2.5 2-1.1 2-2.5 2-2.5-.9-2.5-2M12 6v1.5M12 16.5V18"/></svg>
+            Dividendos <span id="cal-cnt-div" class="opacity-75 font-num"></span>
+          </button>
+          <button data-caltype="JUNTA" class="bucket-pill px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" style="color:var(--purple-text)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg>
+            Juntas <span id="cal-cnt-jun" class="opacity-75 font-num"></span>
+          </button>
+          <button data-caltype="PUBLICADO" class="bucket-pill px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 txt-pos" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>
+            Publicados CMF <span id="cal-cnt-pub" class="opacity-75 font-num"></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-7 surface-subtle rounded-none border-x-0 border-t-0 text-center text-xs font-bold uppercase tracking-wider txt-muted py-2.5">
+        <div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div>
+      </div>
+      <div id="cal-grid" class="grid grid-cols-7"></div>
+    </div>
+
+    <div class="surface-card p-5 space-y-3">
+      <h3 class="text-base font-bold txt-primary">Lista cronológica de fechas registradas</h3>
+      <div id="cal-agenda-list" class="hairline-divider"></div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- SECTION 3: MIS REGLAS DE COMPRA / VENTA                   -->
+  <!-- ========================================================= -->
+  <section id="sec-reglas" class="main-section hidden flex-1 max-w-[1480px] w-full mx-auto px-5 py-6 space-y-6">
+    <div class="editorial-header flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <div class="text-[11px] font-semibold uppercase tracking-[0.14em] txt-gold">Disciplina de Inversión</div>
+        <h1 class="font-display text-2xl sm:text-[26px] txt-primary mt-0.5">Mis Reglas de Compra y Venta</h1>
+        <p class="text-sm txt-muted mt-0.5">Define tus criterios propios o sube tu pauta personal para recibir alertas cuando una acción los cumpla.</p>
+      </div>
+      <button onclick="runRulesEval()" class="btn-primary px-4 py-2 text-xs">⚡ Evaluar mis empresas ahora</button>
+    </div>
+
+    <div class="surface-card p-5 space-y-3">
+      <h2 class="text-base font-bold txt-primary">Alertas activas hoy</h2>
+      <div id="rules-alerts-container" class="space-y-3"></div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Form A: Numeric Rule -->
+      <div class="surface-card p-6 space-y-4">
+        <div>
+          <h3 class="text-base font-bold txt-primary">1. Crear Regla Numérica Simple</h3>
+          <p class="text-xs txt-muted mt-0.5">Evaluación instantánea contra precios en vivo y múltiplos LTM de la CMF.</p>
+        </div>
+        <form id="quant-rule-form" class="space-y-3.5">
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Nombre de la regla</label>
+            <input id="qr-name" type="text" required placeholder="Ej. Comprar si P/U baja de 10 veces" class="input-field w-full px-3.5 py-2.5 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-sm font-semibold txt-secondary mb-1">Tipo de aviso</label>
+              <select id="qr-action" class="input-field w-full px-3 py-2.5 text-sm">
+                <option value="COMPRA">Oportunidad de COMPRA</option>
+                <option value="VENTA">Señal de VENTA</option>
+                <option value="ALERTA">ALERTA de revisión</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-semibold txt-secondary mb-1">Aplicar a</label>
+              <select id="qr-ticker" class="input-field w-full px-3 py-2.5 text-sm">
+                <option value="">Todas mis empresas seguidas</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-sm font-semibold txt-secondary mb-1">Indicador</label>
+              <select id="qr-metric" class="input-field w-full px-3 py-2.5 text-sm">
+                <option value="pe_ltm">P/U LTM (veces)</option>
+                <option value="ev_ebitda_ltm">EV/EBITDA LTM</option>
+                <option value="fcf_yield_ltm_pct">FCF Yield (%)</option>
+                <option value="last_price">Precio acción (CLP)</option>
+                <option value="target_buy">Precio ≤ Obj. Compra</option>
+                <option value="target_sell">Precio ≥ Obj. Venta</option>
+                <option value="red_flags_alta">Alertas Forenses Altas</option>
+                <option value="delta_ingresos_yoy">Ingresos Δ YoY (%)</option>
+                <option value="delta_ebitda_yoy">EBITDA Δ YoY (%)</option>
+                <option value="verdict">Veredicto CMF</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-semibold txt-secondary mb-1">Condición</label>
+              <select id="qr-op" class="input-field w-full px-3 py-2.5 text-sm">
+                <option value="<=">Menor o igual (≤)</option>
+                <option value=">=">Mayor o igual (≥)</option>
+                <option value="<">Menor que (&lt;)</option>
+                <option value=">">Mayor que (&gt;)</option>
+                <option value="==">Igual a (=)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-semibold txt-secondary mb-1">Valor</label>
+              <input id="qr-val" type="text" required placeholder="Ej. 10" class="input-field w-full px-3.5 py-2.5 text-sm font-num" />
+            </div>
+          </div>
+          <button type="submit" class="btn-primary w-full py-2.5 text-sm">+ Guardar Regla Numérica</button>
+        </form>
+      </div>
+
+      <!-- Form B: Personal Text / File Upload Checklist -->
+      <div class="surface-card p-6 space-y-4">
+        <div>
+          <h3 class="text-base font-bold txt-primary">2. Escribir o Subir tu Pauta Personal (IA)</h3>
+          <p class="text-xs txt-muted mt-0.5">Redacta tus reglas con tus palabras o sube un archivo .txt / .pdf. La IA evaluará cada balance contra tu pauta.</p>
+        </div>
+        <form id="text-rule-form" class="space-y-3.5">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-sm font-semibold txt-secondary mb-1">Nombre de la pauta</label>
+              <input id="tr-name" type="text" required placeholder="Ej. Criterio de deuda y caja" class="input-field w-full px-3.5 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-sm font-semibold txt-secondary mb-1">Tipo de aviso</label>
+              <select id="tr-action" class="input-field w-full px-3 py-2 text-sm">
+                <option value="VENTA">Señal de VENTA / Cautela</option>
+                <option value="COMPRA">Oportunidad de COMPRA</option>
+                <option value="ALERTA">ALERTA de revisión</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Regla en español normal</label>
+            <textarea id="tr-text" rows="3" placeholder="Ej. Avisarme si la utilidad sube pero el flujo de caja operacional baja, o si los vencimientos de deuda a 12 meses superan la caja disponible."
+              class="input-field w-full px-3.5 py-2 text-sm"></textarea>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <label class="btn-soft px-3.5 py-2 text-xs cursor-pointer">
+              📎 Subir archivo .txt / .pdf
+              <input id="tr-file" type="file" accept=".txt,.md,.pdf" class="hidden" />
+            </label>
+            <button type="submit" class="btn-primary px-5 py-2.5 text-sm">+ Guardar Pauta IA</button>
+          </div>
+          <p id="tr-file-name" class="text-xs txt-pos font-semibold hidden"></p>
+        </form>
+      </div>
+    </div>
+
+    <div class="surface-card p-5 space-y-3">
+      <h2 class="text-base font-bold txt-primary">Mis reglas configuradas</h2>
+      <div id="rules-list-container" class="hairline-divider"></div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- SECTION 4: ANÁLISIS CMF POR EMPRESA                       -->
+  <!-- ========================================================= -->
+  <section id="sec-cmf" class="main-section hidden flex-1 flex min-h-0 max-w-[1640px] w-full mx-auto">
+    <!-- Left Sidebar: IGPA / IPSA Selector -->
+    <aside class="w-80 surface-card rounded-none border-y-0 border-l-0 flex flex-col shrink-0 h-[calc(100vh-66px)] sticky top-[66px]">
+      <div class="p-4 border-b border-token space-y-3">
+        <input id="company-search" type="text" placeholder="Buscar empresa IGPA o ticker..."
+          class="input-field w-full px-3.5 py-2 text-sm" />
+        <div class="grid grid-cols-3 gap-1.5 text-xs">
+          <button data-filter="watchlist" id="flt-watchlist" class="filter-pill filter-pill-active py-1.5">★ Seguidas</button>
+          <button data-filter="IPSA" id="flt-ipsa" class="filter-pill py-1.5">IPSA</button>
+          <button data-filter="IGPA" id="flt-igpa" class="filter-pill py-1.5">IGPA</button>
+        </div>
+        <div class="flex items-center justify-between text-[11px] txt-muted">
+          <span>Índice IGPA incluye IPSA + emisores medianos</span>
+        </div>
+      </div>
+      <div id="company-list" class="flex-1 overflow-y-auto hairline-divider"></div>
+    </aside>
+
+    <!-- Main CMF Report Canvas -->
+    <div class="flex-1 min-w-0 p-6 space-y-5 overflow-y-auto">
+      <div class="surface-card p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 id="hdr-name" class="text-xl font-extrabold txt-primary">Selecciona una empresa</h1>
+              <span id="hdr-ticker" class="text-xs font-num font-bold px-2.5 py-1 rounded-lg pill-gold"></span>
+              <span id="hdr-index" class="text-xs font-bold px-2 py-0.5 rounded pill-neutral"></span>
+            </div>
+            <p id="hdr-meta" class="text-sm txt-muted mt-1"></p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 surface-subtle px-4 py-2.5 text-sm">
+            <div>
+              <span class="block text-[11px] font-bold txt-muted uppercase">Precio</span>
+              <span id="m-price" class="font-num font-extrabold txt-primary">--</span>
+              <span id="m-change" class="ml-1 text-xs"></span>
+            </div>
+            <div class="h-7 w-px bg-[var(--border-subtle)]"></div>
+            <div>
+              <span class="block text-[11px] font-bold txt-muted uppercase">P/U LTM</span>
+              <span id="m-pe" class="font-num font-extrabold txt-info">--</span>
+            </div>
+            <div class="h-7 w-px bg-[var(--border-subtle)]"></div>
+            <div>
+              <span class="block text-[11px] font-bold txt-muted uppercase">EV/EBITDA</span>
+              <span id="m-evebitda" class="font-num font-extrabold txt-info">--</span>
+            </div>
+            <div class="h-7 w-px bg-[var(--border-subtle)]"></div>
+            <div>
+              <span class="block text-[11px] font-bold txt-muted uppercase">FCF Yield</span>
+              <span id="m-fcf" class="font-num font-extrabold txt-pos">--</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-token">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="text-sm font-semibold txt-secondary">Trimestre:</label>
+            <select id="period-select" class="input-field text-sm font-semibold px-3 py-2">
+              <option value="auto">Último publicado en CMF (Auto)</option>
+            </select>
+            <button id="btn-fetch-cmf" class="btn-primary px-4 py-2 text-sm">⚡ Traer de la CMF y Analizar</button>
+            <button id="btn-fetch-pdfs-only" class="btn-secondary px-3.5 py-2 text-sm">⬇ Solo PDFs</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <a id="btn-export-excel" href="#" class="pill-gold px-3 py-2 rounded-[8px] text-xs font-bold transition hover:brightness-110">
+              ⬇ Excel (.xlsx)
+            </a>
+            <button id="btn-send-email" class="hidden pill-pos px-3 py-2 rounded-[8px] text-xs font-bold transition hover:brightness-110">
+              ✉ Mail
+            </button>
+            <a id="btn-export-html" href="#" class="hidden btn-secondary px-3 py-2 text-xs">⬇ HTML</a>
+            <button id="btn-toggle-pdf" class="hidden btn-soft px-3 py-2 text-xs">📄 Ver PDF</button>
+            <button onclick="openModal('upload-modal')" class="btn-secondary px-3 py-2 text-xs">↑ Subir PDF</button>
+          </div>
+        </div>
+
+        <div id="pdf-downloads-bar" class="hidden flex-wrap items-center gap-2 pt-3 border-t border-token">
+          <span class="text-xs font-bold txt-muted uppercase">Descargar PDFs oficiales CMF:</span>
+          <div id="pdf-download-links" class="flex flex-wrap items-center gap-2"></div>
+        </div>
+      </div>
+
+      <div class="surface-card px-3 flex flex-wrap items-center justify-between gap-2">
+        <nav class="flex flex-wrap items-center gap-0.5" id="dash-tabs">
+          <button data-tab="resumen" class="sub-tab sub-tab-active">Resumen CMF</button>
+          <button data-tab="chat" class="sub-tab">Chat Balance</button>
+          <button data-tab="grafico" class="sub-tab">Gráfico y Técnico</button>
+          <button data-tab="fundamental" class="sub-tab">Fundamental</button>
+          <button data-tab="multitrimestre" class="sub-tab">Multi-Trimestre</button>
+          <button data-tab="insiders" class="sub-tab">Insiders (Art. 20)</button>
+          <button data-tab="tabla" class="sub-tab">Tabla QoQ / YoY</button>
+          <button data-tab="forense" class="sub-tab">Forense</button>
+          <button data-tab="hechos" class="sub-tab">Hechos Esenciales</button>
+        </nav>
+        <button id="btn-rerun-ai" class="hidden btn-secondary px-3 py-1.5 text-xs">↻ Re-analizar IA</button>
+      </div>
+
+      <div id="dash-empty" class="surface-card p-8 text-center max-w-2xl mx-auto space-y-4">
+        <h2 id="empty-title" class="text-lg font-bold txt-primary">Consultar resultados en la CMF</h2>
+        <p id="empty-desc" class="text-sm txt-secondary leading-relaxed"></p>
+        <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <button onclick="runCmfFetch(true)" class="btn-primary px-5 py-2.5 text-sm">⚡ Descargar último trimestre CMF y Analizar</button>
+          <button onclick="runCmfFetch(false)" class="btn-secondary px-4 py-2.5 text-sm">⬇ Solo descargar PDFs</button>
+        </div>
+        <p class="text-xs txt-muted">
+          Mientras tanto, ya puedes ver en vivo las pestañas <strong>Gráfico y Técnico</strong>, <strong>Fundamental</strong> y <strong>Multi-Trimestre</strong> de esta empresa arriba.
+        </p>
+        <p id="empty-bank-note" class="hidden text-xs pill-warn rounded-xl p-3">
+          Nota para Bancos: al presionar <strong>Traer de la CMF y Analizar</strong> descargamos sus Hechos Esenciales oficiales y auditamos sus últimos 5 trimestres financieros automáticamente (y también puedes subir el PDF del balance con <strong>↑ Subir PDF</strong>).
+        </p>
+      </div>
+
+      <div id="tab-resumen" class="hidden space-y-5"></div>
+      <div id="tab-chat" class="hidden space-y-4"></div>
+      <div id="tab-grafico" class="hidden space-y-5"></div>
+      <div id="tab-fundamental" class="hidden space-y-5"></div>
+      <div id="tab-multitrimestre" class="hidden space-y-5"></div>
+      <div id="tab-insiders" class="hidden space-y-5"></div>
+      <div id="tab-tabla" class="hidden space-y-4"></div>
+      <div id="tab-forense" class="hidden space-y-5"></div>
+      <div id="tab-hechos" class="hidden space-y-4"></div>
+    </div>
+
+    <!-- On-Demand Slide-Over PDF Viewer Drawer -->
+    <aside id="pdf-drawer" class="hidden w-[44%] min-w-[380px] surface-card rounded-none border-y-0 border-r-0 flex flex-col shrink-0 h-[calc(100vh-66px)] sticky top-[66px]">
+      <div class="px-3 py-2.5 border-b border-token flex items-center justify-between gap-2 surface-subtle rounded-none border-x-0 border-t-0">
+        <div class="flex items-center gap-1" id="pdf-doc-tabs">
+          <button data-doctype="ANALISIS_RAZONADO" class="doc-tab btn-secondary px-2.5 py-1 text-xs">Análisis Razonado</button>
+          <button data-doctype="EEFF" class="doc-tab btn-secondary px-2.5 py-1 text-xs">EE.FF.</button>
+          <button data-doctype="HECHO_ESENCIAL" class="doc-tab btn-secondary px-2.5 py-1 text-xs">Hecho Esencial</button>
+        </div>
+        <button onclick="closePdfDrawer()" class="btn-secondary px-2.5 py-1 text-xs">✕ Cerrar</button>
+      </div>
+      <div class="px-3 py-2 border-b border-token flex items-center justify-between text-xs">
+        <div class="flex items-center gap-1.5">
+          <button id="pdf-prev" class="btn-secondary px-2.5 py-1">‹</button>
+          <span class="txt-muted">Pág</span>
+          <input id="pdf-page-input" type="number" min="1" value="1" class="input-field w-14 px-1.5 py-0.5 text-center font-num font-bold" />
+          <span class="txt-muted">/ <span id="pdf-page-count">0</span></span>
+          <button id="pdf-next" class="btn-secondary px-2.5 py-1">›</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="pdf-zoom-out" class="btn-secondary px-2.5 py-1">-</button>
+          <span id="pdf-zoom-label" class="w-10 text-center font-num font-semibold txt-secondary">100%</span>
+          <button id="pdf-zoom-in" class="btn-secondary px-2.5 py-1">+</button>
+          <a id="pdf-drawer-download" href="#" class="btn-primary ml-1 px-2.5 py-1 text-xs">⬇ PDF</a>
+        </div>
+      </div>
+      <div id="pdf-jump-bar" class="hidden pill-info border-x-0 border-t-0 px-3 py-1.5 text-xs font-semibold"></div>
+      <div id="pdf-canvas-container" class="flex-1 overflow-auto p-4 flex flex-col items-center">
+        <canvas id="pdf-canvas"></canvas>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- SECTION: ANÁLISIS CONJUNTO POR RUBRO (PONDERADO)          -->
+  <!-- ========================================================= -->
+  <section id="sec-rubros" class="main-section hidden flex-1 max-w-[1480px] w-full mx-auto px-5 py-6 space-y-6">
+    <div class="editorial-header flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <div class="text-[11px] font-semibold uppercase tracking-[0.14em] txt-gold">Inteligencia Sectorial · IPSA / IGPA</div>
+        <h1 class="font-display text-2xl sm:text-[26px] txt-primary mt-0.5">Análisis Conjunto por Rubro</h1>
+        <p class="text-sm txt-muted mt-0.5">Compara el mercado chileno por sector económico ponderado por volumen real transado y capitalización bursátil.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-sector-ai" onclick="runSectorAiBriefing()" class="btn-primary px-4 py-2 text-xs">✦ Generar Tesis IA del Rubro</button>
+      </div>
+    </div>
+
+    <!-- Sector Pills -->
+    <div id="sector-pills" class="flex flex-wrap items-center gap-2"></div>
+
+    <!-- Sector Content -->
+    <div id="sector-content" class="space-y-5">
+      <div class="surface-card p-8 text-center text-sm txt-muted">Selecciona un rubro arriba para cargar el análisis ponderado.</div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- SECTION 5: CORREO Y CARTOLAS (MODO SEGURO)                -->
+  <!-- ========================================================= -->
+  <section id="sec-correo" class="main-section hidden flex-1 max-w-[1480px] w-full mx-auto px-5 py-6 space-y-6">
+    <div class="editorial-header">
+      <div class="text-[11px] font-semibold uppercase tracking-[0.14em] txt-gold">Automatización Segura</div>
+      <h1 class="font-display text-2xl sm:text-[26px] txt-primary mt-0.5">Correo, Alertas y Comprobantes de Corredora</h1>
+      <p class="text-sm txt-muted mt-0.5">Recibe reportes CMF en tu correo y registra compras/ventas automáticamente desde comprobantes de corredora.</p>
+    </div>
+
+    <div class="surface-card p-5 pill-pos flex items-start gap-4">
+      <svg class="w-7 h-7 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      <div class="space-y-1">
+        <h2 class="text-sm font-extrabold">Privacidad y Seguridad Estricta para tu Correo</h2>
+        <p class="text-sm leading-relaxed opacity-95">
+          Si conectas tu correo Gmail, TransAI entra en <strong>modo SOLO LECTURA</strong> (no puede borrar ni modificar nada) y <strong>únicamente abre correos enviados por los dominios de corredoras chilenas autorizadas abajo</strong> cuyo asunto sea comprobante, cartola o dividendo. Tus correos personales jamás se leen ni se descargan.
+        </p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="surface-card p-6 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-base font-bold txt-primary">1. Leer Comprobantes desde mi Correo</h3>
+          <span id="imap-status-badge" class="text-xs font-bold px-2.5 py-1 rounded-full pill-neutral">Verificando...</span>
+        </div>
+        <div id="imap-setup-guide" class="hidden text-xs pill-warn rounded-xl p-3.5 leading-relaxed">
+          <strong>Cómo activarlo gratis con Gmail ($0):</strong> En tu archivo <code>.env</code> agrega <code>SMTP_USER=tu_correo@gmail.com</code>, <code>SMTP_PASSWORD=clave_de_aplicacion_16_letras</code> y <code>NOTIFY_EMAIL_TO=tu_correo@gmail.com</code>.
+        </div>
+        <div>
+          <label class="block text-sm font-semibold txt-secondary mb-1">Dominios de corredoras permitidos (Lista blanca)</label>
+          <textarea id="imap-domains" rows="2" class="input-field w-full px-3 py-2 text-xs font-num"></textarea>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2 text-sm">
+            <label class="font-semibold txt-secondary">Revisar últimos:</label>
+            <select id="imap-days" class="input-field px-2.5 py-1.5 text-sm">
+              <option value="15">15 días</option>
+              <option value="30" selected>30 días</option>
+              <option value="90">90 días</option>
+            </select>
+          </div>
+          <button id="btn-scan-inbox" class="btn-primary px-4 py-2.5 text-sm">Buscar comprobantes ahora</button>
+        </div>
+      </div>
+
+      <div class="surface-card p-6 space-y-4">
+        <div>
+          <h3 class="text-base font-bold txt-primary">2. Sin conectar correo: Pegar o Subir Comprobante</h3>
+          <p class="text-xs txt-muted mt-0.5">Pega el texto del recibo de tu corredora o sube el PDF y tu portafolio se actualiza automáticamente.</p>
+        </div>
+        <textarea id="manual-receipt-text" rows="3" placeholder="Ej. 'Compra 1.000 acciones FALABELLA a $6.800 en Banchile el 05/12/2026'..."
+          class="input-field w-full px-3.5 py-2 text-sm"></textarea>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <label class="btn-secondary px-3.5 py-2 text-xs cursor-pointer">
+            📎 Subir Comprobante PDF
+            <input id="manual-receipt-pdf" type="file" accept="application/pdf" class="hidden" />
+          </label>
+          <button id="btn-parse-receipt-text" class="btn-primary px-4 py-2 text-sm">✓ Extraer y Actualizar Portafolio</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="surface-card p-5 space-y-3">
+      <h2 class="text-base font-bold txt-primary">Historial de Movimientos Registrados</h2>
+      <div id="transactions-table-wrap" class="overflow-x-auto"></div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- MODALS                                                    -->
+  <!-- ========================================================= -->
+  <!-- Position Modal -->
+  <div id="position-modal" class="modal-backdrop fixed inset-0 hidden items-center justify-center z-50 p-4">
+    <div class="modal-panel w-full max-w-lg overflow-hidden">
+      <div class="px-6 py-4 surface-subtle rounded-none border-x-0 border-t-0 flex items-center justify-between">
+        <h3 class="text-base font-bold txt-primary">Agregar o Editar Acción en Mi Portafolio</h3>
+        <button onclick="closeModal('position-modal')" class="txt-muted hover:txt-primary text-xl font-bold">&times;</button>
+      </div>
+      <form id="position-form" class="p-6 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Empresa IGPA / IPSA</label>
+            <select id="pos-ticker" required class="input-field w-full px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">¿En qué estado está?</label>
+            <select id="pos-status" required class="input-field w-full px-3 py-2 text-sm">
+              <option value="TENGO">En Portafolio (La tengo)</option>
+              <option value="QUIERO_COMPRAR">Quiero Comprar</option>
+              <option value="QUIERO_VENDER">Quiero Vender</option>
+              <option value="OBSERVANDO">En Observación</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Cantidad de acciones (opc.)</label>
+            <input id="pos-shares" type="number" step="any" placeholder="Ej. 1500" class="input-field w-full px-3 py-2 text-sm font-num" />
+          </div>
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Precio compra prom. CLP</label>
+            <input id="pos-avg" type="number" step="any" placeholder="Ej. 5900" class="input-field w-full px-3 py-2 text-sm font-num" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Precio objetivo COMPRA</label>
+            <input id="pos-tbuy" type="number" step="any" placeholder="Ej. 6100" class="input-field w-full px-3 py-2 text-sm font-num" />
+          </div>
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Precio objetivo VENTA</label>
+            <input id="pos-tsell" type="number" step="any" placeholder="Ej. 7800" class="input-field w-full px-3 py-2 text-sm font-num" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-semibold txt-secondary mb-1">Mis notas personales</label>
+          <textarea id="pos-notes" rows="2" placeholder="Ej. Esperar resultados 4T antes de aumentar posición" class="input-field w-full px-3 py-2 text-sm"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-token">
+          <button type="button" onclick="closeModal('position-modal')" class="btn-secondary px-4 py-2 text-sm">Cancelar</button>
+          <button type="submit" class="btn-primary px-5 py-2 text-sm">Guardar en Mi Portafolio</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Calendar Event Modal -->
+  <div id="cal-modal" class="modal-backdrop fixed inset-0 hidden items-center justify-center z-50 p-4">
+    <div class="modal-panel w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 surface-subtle rounded-none border-x-0 border-t-0 flex items-center justify-between">
+        <h3 class="text-base font-bold txt-primary">Anotar Fecha en Calendario</h3>
+        <button onclick="closeModal('cal-modal')" class="txt-muted text-xl font-bold">&times;</button>
+      </div>
+      <form id="cal-event-form" class="p-6 space-y-4">
+        <div>
+          <label class="block text-sm font-semibold txt-secondary mb-1">Empresa</label>
+          <select id="ce-ticker" required class="input-field w-full px-3 py-2 text-sm"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Tipo de evento</label>
+            <select id="ce-type" class="input-field w-full px-3 py-2 text-sm">
+              <option value="RESULTADOS">Entrega Resultados</option>
+              <option value="DIVIDENDO">Pago / Corte Dividendo</option>
+              <option value="JUNTA">Junta de Accionistas</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Fecha</label>
+            <input id="ce-date" type="date" required class="input-field w-full px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-semibold txt-secondary mb-1">Trimestre / Nota (opcional)</label>
+          <input id="ce-notes" type="text" placeholder="Ej. Resultados 4T 2026 al cierre de mercado" class="input-field w-full px-3 py-2 text-sm" />
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-token">
+          <button type="button" onclick="closeModal('cal-modal')" class="btn-secondary px-4 py-2 text-sm">Cancelar</button>
+          <button type="submit" class="btn-primary px-5 py-2 text-sm">Guardar Fecha</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Email Send Modal -->
+  <div id="email-modal" class="modal-backdrop fixed inset-0 hidden items-center justify-center z-50 p-4">
+    <div class="modal-panel w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 surface-subtle rounded-none border-x-0 border-t-0 flex items-center justify-between">
+        <h3 class="text-base font-bold txt-primary">Enviar Análisis + PDFs por Correo</h3>
+        <button onclick="closeModal('email-modal')" class="txt-muted text-xl font-bold">&times;</button>
+      </div>
+      <form id="email-form" class="p-6 space-y-4">
+        <div id="email-config-warning" class="hidden text-xs p-3 rounded-xl pill-warn">
+          Configura <code>SMTP_USER</code> y <code>SMTP_PASSWORD</code> (App Password de Gmail) en tu archivo <code>.env</code> para enviar correos gratis.
+        </div>
+        <div>
+          <label class="block text-sm font-semibold txt-secondary mb-1">Correo destinatario</label>
+          <input id="email-to-input" type="email" required placeholder="correo@gmail.com" class="input-field w-full px-3.5 py-2 text-sm" />
+        </div>
+        <div id="email-status" class="hidden text-xs rounded-xl p-3"></div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-token">
+          <button type="button" onclick="closeModal('email-modal')" class="btn-secondary px-4 py-2 text-sm">Cancelar</button>
+          <button id="btn-submit-email" type="submit" class="btn-primary px-5 py-2 text-sm">✉ Enviar Ahora</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Manual PDF Upload Modal -->
+  <div id="upload-modal" class="modal-backdrop fixed inset-0 hidden items-center justify-center z-50 p-4">
+    <div class="modal-panel w-full max-w-lg overflow-hidden">
+      <div class="px-6 py-4 surface-subtle rounded-none border-x-0 border-t-0 flex items-center justify-between">
+        <h3 class="text-base font-bold txt-primary">Subir PDF Manual</h3>
+        <button onclick="closeModal('upload-modal')" class="txt-muted text-xl font-bold">&times;</button>
+      </div>
+      <form id="upload-form" class="p-6 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Empresa</label>
+            <select id="up-ticker" required class="input-field w-full px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Trimestre</label>
+            <input id="up-period" type="text" required value="2026-Q3" class="input-field w-full px-3 py-2 text-sm font-num" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Tipo</label>
+            <select id="up-doctype" required class="input-field w-full px-3 py-2 text-sm">
+              <option value="ANALISIS_RAZONADO">Análisis Razonado</option>
+              <option value="EEFF">Estados Financieros (EE.FF.)</option>
+              <option value="HECHO_ESENCIAL">Hecho Esencial</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold txt-secondary mb-1">Título (opcional)</label>
+            <input id="up-title" type="text" placeholder="Ej. EE.FF. Banco de Chile 3T" class="input-field w-full px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div id="dropzone" class="surface-subtle border-2 border-dashed p-5 text-center cursor-pointer">
+          <input id="up-file" type="file" accept="application/pdf" required class="hidden" />
+          <p id="dropzone-text" class="text-sm font-semibold txt-secondary">Haz clic o arrastra aquí un archivo PDF</p>
+        </div>
+        <label class="flex items-center gap-2 text-sm txt-secondary cursor-pointer">
+          <input id="up-run-ai" type="checkbox" checked class="w-4 h-4 rounded" />
+          <span>Analizar automáticamente con IA al subir</span>
+        </label>
+        <div id="upload-status" class="hidden text-xs rounded-xl p-3"></div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-token">
+          <button type="button" onclick="closeModal('upload-modal')" class="btn-secondary px-4 py-2 text-sm">Cancelar</button>
+          <button id="btn-submit-upload" type="submit" class="btn-primary px-5 py-2 text-sm">Subir PDF</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ACCESS GATE OVERLAY (SHOWN WHEN ALLOWED_EMAILS OR APP_PASSWORD IS ACTIVE) -->
+  <div id="auth-gate-overlay" class="fixed inset-0 z-50 hidden items-center justify-center p-5" style="background:var(--bg-canvas);">
+    <div class="modal-panel w-full max-w-md p-8 space-y-6">
+      <div class="text-center space-y-2">
+        <svg class="h-10 w-auto mx-auto overflow-visible" viewBox="0 0 132 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <text x="0" y="28" fill="var(--text-primary)" font-family="'Inter', -apple-system, sans-serif" font-weight="800" font-size="27" letter-spacing="-1.25">Trans<tspan fill="var(--accent-gold)">AI</tspan></text>
+          <path d="M75.5 22 L87 15.5 L94 18.5 L110.5 5.5" stroke="var(--accent-gold-bright)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M104.5 5.5 H110.5 V11.5" stroke="var(--accent-gold-bright)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <p class="text-xs font-semibold uppercase tracking-[0.15em] txt-muted">Acceso Privado · Bolsa de Santiago</p>
+        <p class="text-sm txt-secondary pt-1">Ingresa tu correo autorizado para acceder directamente a tu portafolio y análisis CMF.</p>
+      </div>
+
+      <form id="auth-login-form" class="space-y-4">
+        <div>
+          <label class="block text-sm font-semibold txt-secondary mb-1.5">Correo electrónico autorizado</label>
+          <input id="auth-email-input" type="email" required autocomplete="email" placeholder="tu.correo@gmail.com"
+            class="input-field w-full px-4 py-3 text-base" />
+        </div>
+        <div id="auth-pw-group" class="hidden">
+          <label class="block text-sm font-semibold txt-secondary mb-1.5">Contraseña (opcional si tu correo está autorizado)</label>
+          <input id="auth-pw-input" type="password" placeholder="••••••" class="input-field w-full px-4 py-2.5 text-sm" />
+        </div>
+        <div id="auth-error-msg" class="hidden text-xs rounded-lg p-3 pill-neg font-semibold"></div>
+        <button id="btn-auth-submit" type="submit" class="btn-primary w-full py-3 text-sm">Ingresar a TransAI</button>
+      </form>
+
+      <p class="text-[11px] text-center txt-muted">Sesión segura guardada por 30 días en este navegador.</p>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-5 right-5 text-sm font-semibold px-5 py-3 rounded-xl shadow-xl hidden z-50 border"></div>
+  <script src="/static/app.js"></script>
+  <script src="/static/analytics.js"></script>
+</body>
+</html>
