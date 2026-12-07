@@ -230,3 +230,116 @@ def send_analysis_email(
         "attachments": attached_names,
         "skipped_large": skipped_large,
     }
+
+
+def send_rule_alerts_email(
+    alerts: List[Dict[str, Any]],
+    breakdowns: Optional[List[Dict[str, Any]]] = None,
+    recipient_override: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Send a clean HTML email whenever personal Buy/Sell rules or 4-price zones trigger,
+    including the exact rule-by-rule gap breakdown ("si cumple o no, y por cuánto").
+    """
+    to_email = (recipient_override or settings.notify_email_to).strip()
+    if not settings.smtp_user.strip() or not settings.smtp_password.strip():
+        raise ValueError("Correo SMTP no configurado en .env.")
+    if not to_email:
+        raise ValueError("Debes indicar un correo destinatario (NOTIFY_EMAIL_TO).")
+    if not alerts:
+        return {"sent": False, "reason": "Sin alertas activas para enviar."}
+
+    alert_rows = ""
+    for a in alerts:
+        act = (a.get("action_type") or "ALERTA").upper()
+        fg = "#059669" if act == "COMPRA" else ("#dc2626" if act == "VENTA" else "#d97706")
+        bg = "#ecfdf5" if act == "COMPRA" else ("#fef2f2" if act == "VENTA" else "#fffbeb")
+        alert_rows += f"""
+        <tr>
+          <td style="padding:8px;border-bottom:1px solid #e2e8f0;">
+            <span style="display:inline-block;padding:2px 8px;border-radius:5px;font-weight:700;font-size:11px;color:{fg};background:{bg};border:1px solid {fg};">{act}</span>
+          </td>
+          <td style="padding:8px;border-bottom:1px solid #e2e8f0;font-weight:700;">{a.get('title','')}</td>
+          <td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#334155;font-size:13px;">{a.get('reason','')}</td>
+        </tr>"""
+
+    bd_sections = ""
+    if breakdowns:
+        alert_tickers = {a.get("ticker") for a in alerts}
+        focused = [b for b in breakdowns if b.get("ticker") in alert_tickers] or breakdowns[:6]
+        for b in focused:
+            r_rows = ""
+            for r in b.get("rules", []):
+                st = r.get("status")
+                icon = "✅" if st == "CUMPLE" else ("❌" if st == "NO_CUMPLE" else "•")
+                color = "#059669" if st == "CUMPLE" else ("#dc2626" if st == "NO_CUMPLE" else "#64748b")
+                r_rows += f"""
+                <tr>
+                  <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;font-size:12px;">{icon} <strong>{r.get('name','')}</strong></td>
+                  <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;font-size:12px;text-align:right;">{r.get('actual_display','—')}</td>
+                  <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;font-size:12px;text-align:right;">{r.get('target_display','—')}</td>
+                  <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;font-size:12px;color:{color};font-weight:600;">{r.get('gap_display','')}</td>
+                </tr>"""
+            pz = b.get("price_zone") or {}
+            bd_sections += f"""
+            <div style="margin-top:16px;border:1px solid #e2e8f0;border-radius:8px;padding:12px;background:#ffffff;">
+              <div style="font-weight:700;font-size:14px;margin-bottom:4px;">
+                {b.get('name','')} ({b.get('ticker','').replace('.SN','')}) — {b.get('passed_count',0)}/{b.get('evaluable_count',0)} reglas cumplidas
+              </div>
+              <div style="font-size:12px;color:#475569;margin-bottom:8px;">{pz.get('label','')}: {pz.get('summary','')}</div>
+              <table style="width:100%;border-collapse:collapse;">
+                <thead>
+                  <tr style="background:#f8fafc;text-align:left;font-size:11px;color:#64748b;">
+                    <th style="padding:5px 8px;">Regla</th>
+                    <th style="padding:5px 8px;text-align:right;">Actual</th>
+                    <th style="padding:5px 8px;text-align:right;">Meta</th>
+                    <th style="padding:5px 8px;">Por cuánto</th>
+                  </tr>
+                </thead>
+                <tbody>{r_rows}</tbody>
+              </table>
+            </div>"""
+
+    html_body = f"""
+    <html>
+      <body style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:780px;margin:0 auto;padding:16px;background:#f8fafc;">
+        <div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:24px;">
+          <div style="border-bottom:2px solid #b45309;padding-bottom:10px;margin-bottom:16px;">
+            <div style="font-size:12px;color:#b45309;text-transform:uppercase;letter-spacing:1px;font-weight:700;">TransAI · Alertas de Precio y Reglas Personales</div>
+            <h2 style="margin:6px 0 0 0;font-size:20px;">{len(alerts)} señal(es) activa(s) en tu Portafolio</h2>
+          </div>
+
+          <table style="width:100%;border-collapse:collapse;">
+            <thead>
+              <tr style="background:#f1f5f9;text-align:left;font-size:12px;">
+                <th style="padding:8px;">Señal</th>
+                <th style="padding:8px;">Acción / Regla</th>
+                <th style="padding:8px;">Detalle exacto</th>
+              </tr>
+            </thead>
+            <tbody>{alert_rows}</tbody>
+          </table>
+
+          {f'<h3 style="margin-top:22px;font-size:15px;">Desglose regla por regla (por cuánto cumple o falta)</h3>{bd_sections}' if bd_sections else ''}
+
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;" />
+          <p style="font-size:11px;color:#94a3b8;">Enviado automáticamente por TransAI · Bolsa de Santiago.</p>
+        </div>
+      </body>
+    </html>
+    """
+
+    subject = f"[TransAI · {len(alerts)} Alerta(s)] Precios Objetivo y Reglas de Portafolio"
+    msg = MIMEMultipart("alternative")
+    msg["From"] = settings.smtp_user.strip()
+    msg["To"] = to_email
+    msg["Subject"] = subject
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
+
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=30) as server:
+        server.starttls()
+        server.login(settings.smtp_user.strip(), settings.smtp_password.strip())
+        server.sendmail(settings.smtp_user.strip(), [e.strip() for e in to_email.split(",") if e.strip()], msg.as_string())
+
+    logger.info("Sent %d rule/price alerts email to %s.", len(alerts), to_email)
+    return {"sent": True, "sent_to": to_email, "alert_count": len(alerts), "subject": subject}

@@ -22,9 +22,15 @@ from backend.models import (
     RuleAlert,
     TradingRule,
 )
+from backend.notifier.email_sender import send_rule_alerts_email
 from backend.portfolio.calendar_sync import sync_earnings_calendar
 from backend.portfolio.inbox_scanner import parse_receipt_text_with_ai, scan_broker_inbox_readonly
-from backend.portfolio.rules_engine import ensure_starter_rules, evaluate_all_rules
+from backend.portfolio.rules_engine import (
+    ensure_starter_rules,
+    evaluate_all_rules,
+    evaluate_company_breakdown,
+    evaluate_rules_breakdown,
+)
 from backend.services import parse_report_json
 
 router = APIRouter(prefix="/api", tags=["Portfolio, Calendar & Rules"])
@@ -36,9 +42,15 @@ class PositionUpsert(BaseModel):
     status: str  # TENGO | QUIERO_COMPRAR | QUIERO_VENDER | OBSERVANDO
     shares: Optional[float] = None
     avg_buy_price: Optional[float] = None
+    limit_buy_price: Optional[float] = None
     target_buy_price: Optional[float] = None
     target_sell_price: Optional[float] = None
+    limit_sell_price: Optional[float] = None
     notes: Optional[str] = None
+
+
+class AlertEmailRequest(BaseModel):
+    recipient_email: Optional[str] = None
 
 
 class ManualTransactionCreate(BaseModel):
@@ -88,6 +100,8 @@ class ManualReceiptTextRequest(BaseModel):
 # ==========================================
 @router.get("/portfolio")
 def get_portfolio(db: Session = Depends(get_db)):
+    ensure_starter_rules(db)
+    active_rules = db.query(TradingRule).filter(TradingRule.is_active.is_(True)).order_by(TradingRule.id.asc()).all()
     positions = db.query(PortfolioPosition).order_by(PortfolioPosition.updated_at.desc()).all()
     items = []
     for p in positions:
@@ -106,6 +120,7 @@ def get_portfolio(db: Session = Depends(get_db)):
             if rep_data and rep_data.get("metrics_table")
             else {"pe_ltm": None, "ev_ebitda_ltm": None, "fcf_yield_ltm_pct": None}
         )
+        breakdown = evaluate_company_breakdown(c, p, rep_data, active_rules)
 
         pnl_pct = None
         market_value = None
@@ -124,8 +139,10 @@ def get_portfolio(db: Session = Depends(get_db)):
                 "status": p.status,
                 "shares": p.shares,
                 "avg_buy_price": p.avg_buy_price,
+                "limit_buy_price": p.limit_buy_price,
                 "target_buy_price": p.target_buy_price,
                 "target_sell_price": p.target_sell_price,
+                "limit_sell_price": p.limit_sell_price,
                 "notes": p.notes,
                 "last_price": c.last_price,
                 "price_change_1d_pct": c.price_change_1d_pct,
@@ -136,6 +153,8 @@ def get_portfolio(db: Session = Depends(get_db)):
                 "pe_ltm": multiples.get("pe_ltm"),
                 "ev_ebitda_ltm": multiples.get("ev_ebitda_ltm"),
                 "fcf_yield_ltm_pct": multiples.get("fcf_yield_ltm_pct"),
+                "price_zone": breakdown.get("price_zone"),
+                "rules_breakdown": breakdown,
             }
         )
     return items
@@ -157,8 +176,10 @@ def upsert_position(req: PositionUpsert, db: Session = Depends(get_db)):
     pos.status = req.status
     pos.shares = req.shares
     pos.avg_buy_price = req.avg_buy_price
+    pos.limit_buy_price = req.limit_buy_price
     pos.target_buy_price = req.target_buy_price
     pos.target_sell_price = req.target_sell_price
+    pos.limit_sell_price = req.limit_sell_price
     pos.notes = req.notes
 
     # Keep watchlist synced automatically
@@ -347,14 +368,31 @@ async def upload_rules_document(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
-    """Upload a .txt, .md, or .pdf file with the user's personal investing rules."""
+    """Upload a .xlsx, .csv, .txt, .md, or .pdf file with the user's personal investing rules."""
+    import io
+
     raw = await file.read()
     fname = (file.filename or "").lower()
     extracted = ""
     if fname.endswith(".pdf") or raw[:4] == b"%PDF":
-        import io
         reader = PdfReader(io.BytesIO(raw))
         extracted = "\n".join((p.extract_text() or "") for p in reader.pages[:15]).strip()
+    elif fname.endswith((".xlsx", ".xlsm")):
+        from openpyxl import load_workbook
+
+        wb = load_workbook(io.BytesIO(raw), data_only=True, read_only=True)
+        lines = []
+        for sheet_name in wb.sheetnames[:10]:
+            ws = wb[sheet_name]
+            sheet_lines = []
+            for row in ws.iter_rows(max_row=250, values_only=True):
+                cells = [str(c).strip() for c in row if c is not None and str(c).strip()]
+                if cells:
+                    sheet_lines.append(" | ".join(cells))
+            if sheet_lines:
+                lines.append(f"[Hoja: {sheet_name}]\n" + "\n".join(sheet_lines))
+        wb.close()
+        extracted = "\n\n".join(lines).strip()
     else:
         extracted = raw.decode("utf-8", errors="replace").strip()
 
@@ -372,6 +410,49 @@ async def upload_rules_document(
     db.commit()
     db.refresh(r)
     return {"id": r.id, "chars": len(extracted)}
+
+
+@router.get("/rules/breakdown")
+def get_rules_breakdown(db: Session = Depends(get_db)):
+    """Exact rule-by-rule breakdown (passes/fails + by how much) across portfolio/watchlist stocks."""
+    return evaluate_rules_breakdown(db)
+
+
+@router.get("/rules/breakdown/{ticker}")
+def get_company_rules_breakdown(ticker: str, db: Session = Depends(get_db)):
+    rows = evaluate_rules_breakdown(db, ticker=ticker)
+    if not rows:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada.")
+    return rows[0]
+
+
+@router.post("/rules/send-alerts-email")
+def trigger_alerts_email(req: AlertEmailRequest, db: Session = Depends(get_db)):
+    """Send current active Buy/Sell rule & price-zone alerts with rule-by-rule breakdown via email."""
+    evaluate_all_rules(db, include_ai=False)
+    active_alerts = (
+        db.query(RuleAlert)
+        .filter(RuleAlert.is_dismissed.is_(False))
+        .order_by(RuleAlert.triggered_at.desc())
+        .all()
+    )
+    if not active_alerts:
+        return {"sent": False, "message": "No hay alertas de compra/venta activas en este momento."}
+
+    alerts_payload = [
+        {
+            "ticker": a.company_ticker,
+            "action_type": a.action_type,
+            "title": a.title,
+            "reason": a.reason,
+        }
+        for a in active_alerts
+    ]
+    breakdowns = evaluate_rules_breakdown(db)
+    try:
+        return send_rule_alerts_email(alerts_payload, breakdowns, recipient_override=req.recipient_email)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/rules/{rule_id}/toggle")

@@ -25,19 +25,30 @@ class Base(DeclarativeBase):
 
 def _ensure_company_columns() -> None:
     inspector = inspect(engine)
-    if "companies" not in inspector.get_table_names():
-        return
-    existing = {col["name"] for col in inspector.get_columns("companies")}
-    migrations = [
-        ("cmf_market", "VARCHAR(4) NOT NULL DEFAULT 'V'"),
-        ("cmf_entity_type", "VARCHAR(16) NOT NULL DEFAULT 'RVEMI'"),
-        ("index_group", "VARCHAR(16) NOT NULL DEFAULT 'IGPA'"),
-        ("is_watchlist", "BOOLEAN NOT NULL DEFAULT 0"),
-    ]
-    with engine.begin() as conn:
-        for col_name, col_def in migrations:
-            if col_name not in existing:
-                conn.execute(text(f"ALTER TABLE companies ADD COLUMN {col_name} {col_def}"))
+    tables = inspector.get_table_names()
+    if "companies" in tables:
+        existing = {col["name"] for col in inspector.get_columns("companies")}
+        migrations = [
+            ("cmf_market", "VARCHAR(4) NOT NULL DEFAULT 'V'"),
+            ("cmf_entity_type", "VARCHAR(16) NOT NULL DEFAULT 'RVEMI'"),
+            ("index_group", "VARCHAR(16) NOT NULL DEFAULT 'IGPA'"),
+            ("is_watchlist", "BOOLEAN NOT NULL DEFAULT 0"),
+        ]
+        with engine.begin() as conn:
+            for col_name, col_def in migrations:
+                if col_name not in existing:
+                    conn.execute(text(f"ALTER TABLE companies ADD COLUMN {col_name} {col_def}"))
+
+    if "portfolio_positions" in tables:
+        existing_pos = {col["name"] for col in inspector.get_columns("portfolio_positions")}
+        pos_migrations = [
+            ("limit_buy_price", "FLOAT"),
+            ("limit_sell_price", "FLOAT"),
+        ]
+        with engine.begin() as conn:
+            for col_name, col_def in pos_migrations:
+                if col_name not in existing_pos:
+                    conn.execute(text(f"ALTER TABLE portfolio_positions ADD COLUMN {col_name} {col_def}"))
 
 
 def init_db() -> None:

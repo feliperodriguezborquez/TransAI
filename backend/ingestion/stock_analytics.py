@@ -234,12 +234,14 @@ def get_stock_chart_and_technicals(
     if last_mh is not None:
         macd_status = "SESGO ALCISTA (MACD > Señal)" if last_mh > 0 else "SESGO BAJISTA (MACD < Señal)"
 
-    # Portfolio reference lines (avg buy, target buy, target sell)
+    # Portfolio reference lines (avg buy, 4-price bands: limit buy, target buy, target sell, limit sell)
     pos = db.query(PortfolioPosition).filter(PortfolioPosition.company_ticker == ticker).first()
     portfolio_lines = {
         "avg_buy_price": pos.avg_buy_price if pos else None,
+        "limit_buy_price": pos.limit_buy_price if pos else None,
         "target_buy_price": pos.target_buy_price if pos else None,
         "target_sell_price": pos.target_sell_price if pos else None,
+        "limit_sell_price": pos.limit_sell_price if pos else None,
         "status": pos.status if pos else None,
     }
 

@@ -11,8 +11,9 @@ const analyticsState = {
   chartPeriod: "1y",
   customMaType: "",
   customMaPeriod: null,
+  showTechnicals: false, // Clean fundamental-first view by default
   curvesEnabled: {
-    sma20: true,
+    sma20: false,
     sma50: true,
     sma200: true,
     ema21: false,
@@ -24,6 +25,7 @@ const analyticsState = {
   chartData: null,
   fundData: null,
   mqData: null,
+  hypeData: null,
   insidersData: null,
   insidersDays: 365,
   chatMessages: {}, // ticker -> [{role, text, citations, tokens, mode}]
@@ -47,17 +49,18 @@ window.resetAnalyticsForCompany = function (ticker) {
     analyticsState.chartData = null;
     analyticsState.fundData = null;
     analyticsState.mqData = null;
+    analyticsState.hypeData = null;
     analyticsState.insidersData = null;
     analyticsState.selectedMqKey = "ingresos";
   }
-  if (["chat", "grafico", "fundamental", "multitrimestre", "insiders"].includes(state.activeDashTab)) {
+  if (["chat", "grafico", "fundamental", "hype"].includes(state.activeDashTab)) {
     window.loadAnalyticsTab(state.activeDashTab);
   }
 };
 
 window.redrawAnalyticsCharts = function () {
   if (analyticsState.chartData && state.activeDashTab === "grafico") drawPriceAndOscCharts();
-  if (analyticsState.mqData && state.activeDashTab === "multitrimestre") drawMultiQuarterChart();
+  if (analyticsState.mqData && state.activeDashTab === "fundamental") drawMultiQuarterChart();
   if (analyticsState.sectorData && state.activeSection === "rubros") drawSectorChart();
 };
 
@@ -69,7 +72,7 @@ window.loadAnalyticsTab = async function (tab) {
   if (tab === "grafico") {
     const el = document.getElementById("tab-grafico");
     if (!analyticsState.chartData || !analyticsState.fundData) {
-      el.innerHTML = `<div class="surface-card p-8 text-center text-sm txt-muted">Cargando historial de precios, curvas técnicas y libro de la Bolsa de Santiago para <strong>${esc(ticker)}</strong>...</div>`;
+      el.innerHTML = `<div class="surface-card p-8 text-center text-sm txt-muted">Cargando historial de precios y puntas de la Bolsa de Santiago para <strong>${esc(ticker)}</strong>...</div>`;
     }
     try {
       const qs = new URLSearchParams({ period: analyticsState.chartPeriod });
@@ -87,44 +90,47 @@ window.loadAnalyticsTab = async function (tab) {
       analyticsState.fundData = fundRes;
       renderTabGrafico();
     } catch (err) {
-      el.innerHTML = `<div class="surface-card p-6 text-sm pill-neg">Error cargando gráfico técnico: ${esc(err.message)}</div>`;
+      el.innerHTML = `<div class="surface-card p-6 text-sm pill-neg">Error cargando gráfico: ${esc(err.message)}</div>`;
     }
   } else if (tab === "fundamental") {
     const el = document.getElementById("tab-fundamental");
-    if (!analyticsState.fundData) {
-      el.innerHTML = `<div class="surface-card p-8 text-center text-sm txt-muted">Cargando ficha fundamental completa de <strong>${esc(ticker)}</strong>...</div>`;
+    if (!analyticsState.fundData || !analyticsState.mqData) {
+      el.innerHTML = `<div class="surface-card p-8 text-center text-sm txt-muted">Cargando comparador multi-trimestre y ficha fundamental de <strong>${esc(ticker)}</strong>...</div>`;
     }
     try {
-      analyticsState.fundData =
-        analyticsState.fundData || (await apiFetch(`/api/companies/${encodeURIComponent(ticker)}/fundamentals`));
-      renderTabFundamental();
+      const [fundRes, mqRes] = await Promise.all([
+        analyticsState.fundData
+          ? Promise.resolve(analyticsState.fundData)
+          : apiFetch(`/api/companies/${encodeURIComponent(ticker)}/fundamentals`),
+        analyticsState.mqData
+          ? Promise.resolve(analyticsState.mqData)
+          : apiFetch(`/api/companies/${encodeURIComponent(ticker)}/multi-quarter`),
+      ]);
+      analyticsState.fundData = fundRes;
+      analyticsState.mqData = mqRes;
+      renderTabFundamentalCombined();
     } catch (err) {
-      el.innerHTML = `<div class="surface-card p-6 text-sm pill-neg">Error cargando análisis fundamental: ${esc(err.message)}</div>`;
+      el.innerHTML = `<div class="surface-card p-6 text-sm pill-neg">Error cargando datos fundamentales: ${esc(err.message)}</div>`;
     }
-  } else if (tab === "multitrimestre") {
-    const el = document.getElementById("tab-multitrimestre");
-    if (!analyticsState.mqData) {
-      el.innerHTML = `<div class="surface-card p-8 text-center text-sm txt-muted">Construyendo comparador multi-trimestre de estados financieros para <strong>${esc(ticker)}</strong>...</div>`;
+  } else if (tab === "hype") {
+    const el = document.getElementById("tab-hype");
+    if (!analyticsState.hypeData || !analyticsState.insidersData) {
+      el.innerHTML = `<div class="surface-card p-8 text-center text-sm txt-muted">Consultando termómetro de prensa (DF/Emol), Hechos Esenciales e Insiders Art. 20 para <strong>${esc(ticker)}</strong>...</div>`;
     }
     try {
-      analyticsState.mqData =
-        analyticsState.mqData || (await apiFetch(`/api/companies/${encodeURIComponent(ticker)}/multi-quarter`));
-      renderTabMultiQuarter();
+      const [hypeRes, insRes] = await Promise.all([
+        analyticsState.hypeData
+          ? Promise.resolve(analyticsState.hypeData)
+          : apiFetch(`/api/companies/${encodeURIComponent(ticker)}/news-hype`),
+        analyticsState.insidersData
+          ? Promise.resolve(analyticsState.insidersData)
+          : apiFetch(`/api/companies/${encodeURIComponent(ticker)}/insiders?days=${analyticsState.insidersDays}`),
+      ]);
+      analyticsState.hypeData = hypeRes;
+      analyticsState.insidersData = insRes;
+      renderTabHypeAndInsiders();
     } catch (err) {
-      el.innerHTML = `<div class="surface-card p-6 text-sm pill-neg">Error cargando comparador multi-trimestre: ${esc(err.message)}</div>`;
-    }
-  } else if (tab === "insiders") {
-    const el = document.getElementById("tab-insiders");
-    if (!analyticsState.insidersData) {
-      el.innerHTML = `<div class="surface-card p-8 text-center text-sm txt-muted">Consultando transacciones Art. 20 (Insiders) directo en la CMF para <strong>${esc(ticker)}</strong>...</div>`;
-    }
-    try {
-      analyticsState.insidersData = await apiFetch(
-        `/api/companies/${encodeURIComponent(ticker)}/insiders?days=${analyticsState.insidersDays}`
-      );
-      renderTabInsiders();
-    } catch (err) {
-      el.innerHTML = `<div class="surface-card p-6 text-sm pill-neg">Error consultando Art. 20 CMF: ${esc(err.message)}</div>`;
+      el.innerHTML = `<div class="surface-card p-6 text-sm pill-neg">Error cargando noticias e insiders: ${esc(err.message)}</div>`;
     }
   } else if (tab === "chat") {
     renderTabChat();
@@ -218,19 +224,24 @@ function renderTabGrafico() {
       </div>
     </div>
 
-    <!-- INTERACTIVE PRICE CHART + CURVES + CUSTOM MA BUILDER -->
+    <!-- INTERACTIVE PRICE CHART (CLEAN BY DEFAULT + OPTIONAL TECHNICAL TOGGLE) -->
     <div class="surface-card p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
-          <h3 class="text-base font-bold txt-primary">Gráfico de Precio y Curvas Técnicas</h3>
+        <div class="flex flex-wrap items-center gap-3">
+          <h3 class="text-base font-bold txt-primary">Gráfico de Precio y Mis Precios Objetivo</h3>
           <span class="text-xs font-num font-bold px-2.5 py-0.5 rounded-full ${sum.period_return_pct >= 0 ? "pill-pos" : "pill-neg"}">
             ${sum.period_return_pct >= 0 ? "▲ +" : "▼ "}${sum.period_return_pct ?? "0"}% (${analyticsState.chartPeriod.toUpperCase()})
           </span>
         </div>
-        <div class="flex items-center gap-1.5">${tfButtons}</div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1.5">${tfButtons}</div>
+          <button type="button" onclick="toggleTechnicalsPanel()" class="btn-secondary px-3 py-1 text-xs">
+            ${analyticsState.showTechnicals ? "✕ Ocultar técnicos" : "⚙ Indicadores técnicos"}
+          </button>
+        </div>
       </div>
 
-      <!-- Curve Toggles + Custom Curve Input -->
+      ${analyticsState.showTechnicals ? `
       <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-token">
         <div class="flex flex-wrap items-center gap-1.5">
           ${curveCheck("sma20", "SMA 20", "#38bdf8")}
@@ -240,8 +251,6 @@ function renderTabGrafico() {
           ${curveCheck("bollinger", "Bollinger (20,2σ)", "#64748b")}
           ${curveCheck("portfolio", "Mis Precios Portafolio", "#34d399")}
         </div>
-
-        <!-- Custom MA Builder -->
         <div class="flex items-center gap-1.5 text-xs">
           <span class="txt-muted font-semibold">Curva custom:</span>
           <select id="custom-ma-type" class="input-field px-2 py-1 text-xs">
@@ -251,11 +260,15 @@ function renderTabGrafico() {
           <input id="custom-ma-period" type="number" min="3" max="300" placeholder="Ej. 100" value="${analyticsState.customMaPeriod || ""}" class="input-field w-20 px-2 py-1 text-xs font-num" />
           <button onclick="applyCustomCurve()" class="btn-secondary px-2.5 py-1 text-xs font-bold">+ Aplicar</button>
         </div>
-      </div>
+      </div>` : `
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs txt-muted">
+        <span>Mostrando precio de cierre + tus líneas de precio objetivo y límite de Mi Portafolio.</span>
+        ${curveCheck("portfolio", "Mostrar mis líneas de portafolio", "#34d399")}
+      </div>`}
 
       <div class="h-80"><canvas id="stock-price-chart"></canvas></div>
 
-      <!-- Lower Oscillator Toggle (RSI 14 / MACD) -->
+      ${analyticsState.showTechnicals ? `
       <div class="pt-3 border-t border-token space-y-2">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
@@ -267,13 +280,13 @@ function renderTabGrafico() {
           </span>
         </div>
         <div class="h-32"><canvas id="stock-osc-chart"></canvas></div>
-      </div>
+      </div>` : ""}
     </div>
 
-    <!-- TECHNICAL DIAGNOSIS SUMMARY CARD -->
+    ${analyticsState.showTechnicals ? `
     <div class="surface-card p-5 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="text-base font-bold txt-primary">Lectura Técnica Automática</h3>
+        <h3 class="text-base font-bold txt-primary">Lectura Técnica Opcional</h3>
         <span class="text-xs font-bold px-3 py-1 rounded-full ${trendCls}">Tendencia: ${esc(sum.trend)}</span>
       </div>
       <p class="text-sm txt-secondary">${esc(sum.trend_detail)}</p>
@@ -296,11 +309,16 @@ function renderTabGrafico() {
           <strong class="font-num text-sm txt-primary">${sum.volatility_ann_pct ? `${sum.volatility_ann_pct}%` : "—"}</strong>
         </div>
       </div>
-    </div>
+    </div>` : ""}
   `;
 
   drawPriceAndOscCharts();
 }
+
+window.toggleTechnicalsPanel = () => {
+  analyticsState.showTechnicals = !analyticsState.showTechnicals;
+  renderTabGrafico();
+};
 
 window.setChartPeriod = (p) => {
   analyticsState.chartPeriod = p;
@@ -331,7 +349,7 @@ function drawPriceAndOscCharts() {
   const cd = analyticsState.chartData;
   const pCanvas = document.getElementById("stock-price-chart");
   const oCanvas = document.getElementById("stock-osc-chart");
-  if (!cd || !pCanvas || !oCanvas) return;
+  if (!cd || !pCanvas) return;
 
   if (analyticsState.priceChartInst) analyticsState.priceChartInst.destroy();
   if (analyticsState.oscChartInst) analyticsState.oscChartInst.destroy();
@@ -355,30 +373,38 @@ function drawPriceAndOscCharts() {
     },
   ];
 
-  if (en.sma20) datasets.push({ label: "SMA 20", data: c.sma20, borderColor: "#38bdf8", borderWidth: 1.5, pointRadius: 0 });
-  if (en.sma50) datasets.push({ label: "SMA 50", data: c.sma50, borderColor: "#f59e0b", borderWidth: 1.7, pointRadius: 0 });
-  if (en.sma200) datasets.push({ label: "SMA 200", data: c.sma200, borderColor: "#f43f5e", borderWidth: 1.8, pointRadius: 0 });
-  if (en.ema21) datasets.push({ label: "EMA 21", data: c.ema21, borderColor: "#a855f7", borderWidth: 1.5, pointRadius: 0 });
-  if (en.bollinger) {
-    datasets.push({ label: "Bollinger Sup.", data: c.bb_upper, borderColor: "#64748b", borderDash: [4, 4], borderWidth: 1.2, pointRadius: 0 });
-    datasets.push({ label: "Bollinger Inf.", data: c.bb_lower, borderColor: "#64748b", borderDash: [4, 4], borderWidth: 1.2, pointRadius: 0 });
-  }
-  if (en.custom && c.custom) {
-    datasets.push({ label: c.custom_label || "Curva Custom", data: c.custom, borderColor: "#2dd4bf", borderWidth: 2, pointRadius: 0 });
+  if (analyticsState.showTechnicals) {
+    if (en.sma20) datasets.push({ label: "SMA 20", data: c.sma20, borderColor: "#38bdf8", borderWidth: 1.5, pointRadius: 0 });
+    if (en.sma50) datasets.push({ label: "SMA 50", data: c.sma50, borderColor: "#f59e0b", borderWidth: 1.7, pointRadius: 0 });
+    if (en.sma200) datasets.push({ label: "SMA 200", data: c.sma200, borderColor: "#f43f5e", borderWidth: 1.8, pointRadius: 0 });
+    if (en.ema21) datasets.push({ label: "EMA 21", data: c.ema21, borderColor: "#a855f7", borderWidth: 1.5, pointRadius: 0 });
+    if (en.bollinger) {
+      datasets.push({ label: "Bollinger Sup.", data: c.bb_upper, borderColor: "#64748b", borderDash: [4, 4], borderWidth: 1.2, pointRadius: 0 });
+      datasets.push({ label: "Bollinger Inf.", data: c.bb_lower, borderColor: "#64748b", borderDash: [4, 4], borderWidth: 1.2, pointRadius: 0 });
+    }
+    if (en.custom && c.custom) {
+      datasets.push({ label: c.custom_label || "Curva Custom", data: c.custom, borderColor: "#2dd4bf", borderWidth: 2, pointRadius: 0 });
+    }
   }
 
-  // Portfolio horizontal reference lines!
+  // Portfolio 4-price horizontal reference lines!
   const pl = cd.portfolio_lines || {};
   if (en.portfolio) {
     const len = cd.dates.length;
-    if (pl.avg_buy_price) {
-      datasets.push({ label: `Mi Compra ($${fmtNum(pl.avg_buy_price)})`, data: Array(len).fill(pl.avg_buy_price), borderColor: "#34d399", borderDash: [6, 4], borderWidth: 1.6, pointRadius: 0 });
+    if (pl.limit_buy_price) {
+      datasets.push({ label: `Lím. Compra / Ganga ($${fmtNum(pl.limit_buy_price)})`, data: Array(len).fill(pl.limit_buy_price), borderColor: "#10b981", borderDash: [2, 2], borderWidth: 1.8, pointRadius: 0 });
     }
     if (pl.target_buy_price) {
-      datasets.push({ label: `Obj. Compra ($${fmtNum(pl.target_buy_price)})`, data: Array(len).fill(pl.target_buy_price), borderColor: "#60a5fa", borderDash: [3, 3], borderWidth: 1.6, pointRadius: 0 });
+      datasets.push({ label: `Obj. Compra ($${fmtNum(pl.target_buy_price)})`, data: Array(len).fill(pl.target_buy_price), borderColor: "#34d399", borderDash: [5, 4], borderWidth: 1.6, pointRadius: 0 });
+    }
+    if (pl.avg_buy_price) {
+      datasets.push({ label: `Mi Compra ($${fmtNum(pl.avg_buy_price)})`, data: Array(len).fill(pl.avg_buy_price), borderColor: "#60a5fa", borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 });
     }
     if (pl.target_sell_price) {
-      datasets.push({ label: `Obj. Venta ($${fmtNum(pl.target_sell_price)})`, data: Array(len).fill(pl.target_sell_price), borderColor: "#fbbf24", borderDash: [3, 3], borderWidth: 1.6, pointRadius: 0 });
+      datasets.push({ label: `Obj. Venta ($${fmtNum(pl.target_sell_price)})`, data: Array(len).fill(pl.target_sell_price), borderColor: "#fbbf24", borderDash: [5, 4], borderWidth: 1.6, pointRadius: 0 });
+    }
+    if (pl.limit_sell_price) {
+      datasets.push({ label: `Lím. Venta / Techo ($${fmtNum(pl.limit_sell_price)})`, data: Array(len).fill(pl.limit_sell_price), borderColor: "#ef4444", borderDash: [2, 2], borderWidth: 1.8, pointRadius: 0 });
     }
   }
 
@@ -396,6 +422,8 @@ function drawPriceAndOscCharts() {
       },
     },
   });
+
+  if (!analyticsState.showTechnicals || !oCanvas) return;
 
   // Lower Oscillator Chart (RSI 14 or MACD)
   const osc = cd.oscillators || {};
@@ -453,12 +481,10 @@ function drawPriceAndOscCharts() {
 // =========================================================================
 // TAB: ANÁLISIS FUNDAMENTAL COMPLETO
 // =========================================================================
-function renderTabFundamental() {
-  const el = document.getElementById("tab-fundamental");
+function buildFundamentalHtml() {
   const fd = analyticsState.fundData;
   if (!fd || !fd.fundamentals) {
-    el.innerHTML = `<div class="surface-card p-6 text-sm txt-muted">Sin datos fundamentales disponibles.</div>`;
-    return;
+    return `<div class="surface-card p-6 text-sm txt-muted">Sin datos fundamentales disponibles.</div>`;
   }
   const v = fd.fundamentals.valuation || {};
   const p = fd.fundamentals.profitability || {};
@@ -481,9 +507,8 @@ function renderTabFundamental() {
       <span class="font-num font-bold text-sm txt-primary">${valStr}</span>
     </div>`;
 
-  el.innerHTML = `
+  return `
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-      <!-- Valorización -->
       <div class="surface-card p-5 space-y-3">
         <div class="pb-2 border-b border-token">
           <span class="text-[11px] font-bold uppercase tracking-wider txt-gold">Múltiplos</span>
@@ -501,7 +526,6 @@ function renderTabFundamental() {
         </div>
       </div>
 
-      <!-- Rentabilidad -->
       <div class="surface-card p-5 space-y-3">
         <div class="pb-2 border-b border-token">
           <span class="text-[11px] font-bold uppercase tracking-wider txt-pos">Eficiencia</span>
@@ -517,7 +541,6 @@ function renderTabFundamental() {
         </div>
       </div>
 
-      <!-- Solidez y Crecimiento -->
       <div class="surface-card p-5 space-y-3">
         <div class="pb-2 border-b border-token">
           <span class="text-[11px] font-bold uppercase tracking-wider txt-info">Balance</span>
@@ -537,15 +560,10 @@ function renderTabFundamental() {
   `;
 }
 
-// =========================================================================
-// TAB: COMPARADOR MULTI-TRIMESTRE INTERACTIVO (ESTADO DE RESULTADOS + FLUJOS)
-// =========================================================================
-function renderTabMultiQuarter() {
-  const el = document.getElementById("tab-multitrimestre");
+function buildMultiQuarterHtml() {
   const mq = analyticsState.mqData;
   if (!mq || !mq.rows || !mq.rows.length) {
-    el.innerHTML = `<div class="surface-card p-6 text-sm txt-muted">No se encontraron estados trimestrales históricos para esta empresa.</div>`;
-    return;
+    return `<div class="surface-card p-6 text-sm txt-muted">No se encontraron estados trimestrales históricos para esta empresa.</div>`;
   }
 
   if (!mq.rows.find((r) => r.key === analyticsState.selectedMqKey)) {
@@ -587,8 +605,7 @@ function renderTabMultiQuarter() {
 
   const selRow = mq.rows.find((r) => r.key === analyticsState.selectedMqKey) || mq.rows[0];
 
-  el.innerHTML = `
-    <!-- Interactive Evolution Chart of Selected Income Statement Line -->
+  return `
     <div class="surface-card p-5 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -603,7 +620,6 @@ function renderTabMultiQuarter() {
       <div class="h-56"><canvas id="mq-evolution-chart"></canvas></div>
     </div>
 
-    <!-- Multi-Quarter Side-by-Side Matrix Table -->
     <div class="surface-card overflow-hidden">
       <div class="px-5 py-3.5 border-b border-token flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -611,7 +627,7 @@ function renderTabMultiQuarter() {
           <p class="text-xs txt-muted">Cifras en <strong>${esc(mq.unit)}</strong>. Haz clic en cualquier ítem para graficar su evolución histórica.</p>
         </div>
         <a href="/api/companies/${encodeURIComponent(state.currentTicker)}/export-excel" class="btn-soft px-3 py-1.5 text-xs">
-          ⬇ Exportar esta tabla a Excel (.xlsx)
+          ⬇ Exportar a Excel (.xlsx)
         </a>
       </div>
       <div class="overflow-x-auto">
@@ -629,13 +645,17 @@ function renderTabMultiQuarter() {
       </div>
     </div>
   `;
+}
 
+function renderTabFundamentalCombined() {
+  const el = document.getElementById("tab-fundamental");
+  el.innerHTML = buildMultiQuarterHtml() + buildFundamentalHtml();
   drawMultiQuarterChart();
 }
 
 window.selectMqRow = (key) => {
   analyticsState.selectedMqKey = key;
-  renderTabMultiQuarter();
+  renderTabFundamentalCombined();
 };
 
 function drawMultiQuarterChart() {
@@ -678,12 +698,151 @@ function drawMultiQuarterChart() {
 
 
 // =========================================================================
-// TAB: RADAR DE INSIDERS (ART. 20 CMF CHILE)
+// TAB: NOTICIAS, TERMÓMETRO OBJETIVO DE HYPE, HECHOS ESENCIALES E INSIDERS
 // =========================================================================
-function renderTabInsiders() {
-  const el = document.getElementById("tab-insiders");
+function buildHypeHtml() {
+  const h = analyticsState.hypeData;
+  if (!h) return `<div class="surface-card p-6 text-sm txt-muted">Sin datos de noticias cargados.</div>`;
+  const o = h.objective_metrics || {};
+  const score = Math.max(0, Math.min(100, Number(o.hype_score_0_100 ?? 50)));
+
+  const scoreCls =
+    score >= 70 ? "pill-warn" : score <= 30 ? "pill-info" : "pill-neutral";
+
+  const srcPills = (o.top_sources || [])
+    .map((s) => `<span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full surface-subtle txt-secondary">${esc(s.source)} (${s.count})</span>`)
+    .join("");
+
+  const articlesHtml = (h.articles || [])
+    .slice(0, 12)
+    .map((a) => {
+      const tone = a.tone || "NEUTRO";
+      const sCls = tone === "POSITIVO" ? "pill-pos" : tone === "NEGATIVO" ? "pill-neg" : "pill-neutral";
+      return `
+      <a href="${esc(a.link)}" target="_blank" rel="noopener" class="py-2.5 px-3 flex flex-wrap items-center justify-between gap-2 hover:bg-[var(--brand-soft-bg)] transition">
+        <div class="min-w-0 flex-1 space-y-0.5">
+          <div class="text-sm font-semibold txt-primary leading-snug">${esc(a.title)}</div>
+          <div class="text-[11px] txt-muted">
+            <strong class="txt-gold">${esc(a.source)}</strong> · ${esc(a.published_at || "")}
+          </div>
+        </div>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${sCls}">${esc(tone)}</span>
+      </a>`;
+    })
+    .join("");
+
+  return `
+    <div class="surface-card p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-widest txt-gold">Termómetro Objetivo de Prensa (DF · Emol · Pulso · Medios)</span>
+          <h3 class="text-base font-bold txt-primary mt-0.5">Nivel de Hype y Cobertura Mediática</h3>
+        </div>
+        <span class="text-xs font-extrabold px-3 py-1 rounded-full ${scoreCls}">
+          Hype ${score}/100 · ${esc(o.objective_state || "NEUTRO")}
+        </span>
+      </div>
+
+      <!-- Objective Hype Gauge Bar -->
+      <div class="space-y-1.5">
+        <div class="relative h-3 rounded-full overflow-hidden" style="background:linear-gradient(90deg, #3b82f6 0%, #94a3b8 50%, #f59e0b 78%, #ef4444 100%);">
+          <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-2 border-slate-900 shadow" style="left:${score}%"></div>
+        </div>
+        <div class="flex justify-between text-[10px] font-bold uppercase txt-muted">
+          <span>0 · Pesimismo / Silencio</span>
+          <span>50 · Normal</span>
+          <span>100 · Euforia / Sobreexposición</span>
+        </div>
+      </div>
+
+      <!-- Objective Raw Numbers (NOT black-box!) -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="surface-subtle p-3.5">
+          <span class="block txt-muted font-semibold">Titulares últimos 7 días</span>
+          <strong class="text-lg font-num txt-primary">${o.articles_last_7d ?? 0}</strong>
+          <span class="block text-[11px] txt-muted">vs prom. semanal ${o.weekly_avg_30d ?? 0} (30d)</span>
+        </div>
+        <div class="surface-subtle p-3.5">
+          <span class="block txt-muted font-semibold">Aceleración de Prensa</span>
+          <strong class="text-lg font-num ${(o.coverage_spike_x || 0) >= 1.5 ? "txt-warn" : "txt-primary"}">${o.coverage_spike_x ?? 1}x</strong>
+          <span class="block text-[11px] txt-muted">Total 30 días: ${o.articles_last_30d ?? 0} notas</span>
+        </div>
+        <div class="surface-subtle p-3.5 col-span-2 space-y-1.5">
+          <div class="flex justify-between font-semibold">
+            <span class="txt-muted">Distribución Objetiva de Tono en Titulares</span>
+            <span class="font-num txt-primary">
+              <span class="txt-pos">+${o.positive_pct ?? 0}%</span> ·
+              <span class="txt-muted">${o.neutral_pct ?? 0}%</span> ·
+              <span class="txt-neg">-${o.negative_pct ?? 0}%</span>
+            </span>
+          </div>
+          <div class="w-full h-2.5 rounded-full overflow-hidden flex bg-[var(--border-strong)]">
+            <div style="width:${o.positive_pct ?? 0}%;background:#10b981;"></div>
+            <div style="width:${o.neutral_pct ?? 0}%;background:#64748b;"></div>
+            <div style="width:${o.negative_pct ?? 0}%;background:#ef4444;"></div>
+          </div>
+          <div class="text-[11px] txt-muted">
+            ${o.positive_count ?? 0} positivos · ${o.neutral_count ?? 0} neutros · ${o.negative_count ?? 0} negativos
+          </div>
+        </div>
+      </div>
+
+      ${srcPills ? `<div class="flex flex-wrap items-center gap-1.5 text-xs"><span class="txt-muted font-semibold mr-1">Fuentes:</span>${srcPills}</div>` : ""}
+
+      <!-- Clearly Separated Contrarian Reading -->
+      <div class="pill-warn rounded-xl p-3.5 text-xs leading-relaxed">
+        <strong class="uppercase tracking-wide block mb-0.5">Lectura Contrarian (referencia sobre los datos objetivos de arriba):</strong>
+        <span>${esc(h.contrarian_note || "")}</span>
+      </div>
+
+      <!-- Clickable Headlines -->
+      <div class="border border-token rounded-xl overflow-hidden">
+        <div class="px-3.5 py-2 surface-subtle border-b border-token text-xs font-bold txt-secondary">
+          Titulares Recientes (clic para abrir la noticia original)
+        </div>
+        <div class="hairline-divider max-h-80 overflow-y-auto">
+          ${articlesHtml || '<div class="p-4 text-xs txt-muted text-center">Sin titulares recientes encontrados para esta empresa.</div>'}
+        </div>
+      </div>
+    </div>`;
+}
+
+function buildHechosHtml() {
+  const evs = state.currentEvents || [];
+  if (!evs.length) {
+    return `<div class="surface-card p-5 text-sm txt-muted">
+      <strong class="txt-primary block mb-1">Hechos Esenciales CMF</strong>
+      No hay Hechos Esenciales descargados todavía. Usa <strong>⚡ Traer de la CMF</strong> arriba para descargarlos.
+    </div>`;
+  }
+  const items = evs
+    .map(
+      (ev) => `<div class="surface-subtle p-4 space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-num font-extrabold txt-info">${esc(ev.event_date)}</span>
+          <div class="flex items-center gap-2">
+            ${ev.download_url ? `<a href="${esc(ev.download_url)}" class="btn-soft px-2.5 py-1 text-xs">⬇ PDF Oficial</a>` : ""}
+            <span class="text-xs font-bold px-2.5 py-0.5 rounded-full pill-neutral">${esc(ev.sentiment)}</span>
+          </div>
+        </div>
+        <h4 class="text-sm font-bold txt-primary">${esc(ev.title)}</h4>
+        <p class="text-xs txt-secondary">${esc(ev.summary)}</p>
+        ${ev.potential_price_impact ? `<p class="text-xs pill-warn rounded-lg p-2"><strong>Impacto estimado:</strong> ${esc(ev.potential_price_impact)}</p>` : ""}
+      </div>`
+    )
+    .join("");
+  return `<div class="surface-card p-5 space-y-3">
+    <div>
+      <span class="text-[11px] font-bold uppercase tracking-widest txt-gold">CMF Chile</span>
+      <h3 class="text-base font-bold txt-primary">Hechos Esenciales Oficiales (${evs.length})</h3>
+    </div>
+    <div class="space-y-2.5">${items}</div>
+  </div>`;
+}
+
+function buildInsidersHtml() {
   const data = analyticsState.insidersData;
-  if (!data) return;
+  if (!data) return "";
   const s = data.summary || {};
   const sigCls =
     s.signal === "COMPRADORES NETOS"
@@ -714,7 +873,7 @@ function renderTabInsiders() {
     )
     .join("");
 
-  el.innerHTML = `
+  return `
     <div class="surface-card p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -753,10 +912,8 @@ function renderTabInsiders() {
           <span class="block text-[11px] txt-muted">Reportados a la CMF</span>
         </div>
       </div>
-    </div>
 
-    <div class="surface-card overflow-hidden">
-      <div class="overflow-x-auto">
+      <div class="overflow-x-auto border border-token rounded-xl">
         <table class="fin-table w-full text-sm text-left">
           <thead class="text-xs uppercase">
             <tr>
@@ -778,10 +935,15 @@ function renderTabInsiders() {
   `;
 }
 
+function renderTabHypeAndInsiders() {
+  const el = document.getElementById("tab-hype");
+  el.innerHTML = buildHypeHtml() + buildHechosHtml() + buildInsidersHtml();
+}
+
 window.changeInsidersDays = (d) => {
   analyticsState.insidersDays = Number(d);
   analyticsState.insidersData = null;
-  window.loadAnalyticsTab("insiders");
+  window.loadAnalyticsTab("hype");
 };
 
 // =========================================================================

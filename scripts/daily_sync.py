@@ -21,8 +21,8 @@ from backend.database import SessionLocal, init_db
 from backend.ingestion.cmf_fetcher import fetch_cmf_documents_for_company
 from backend.ingestion.market_data import compute_ltm_multiples, refresh_company_market_data
 from backend.models import Company, Document, RuleAlert
-from backend.notifier.email_sender import send_analysis_email
-from backend.portfolio.rules_engine import evaluate_all_rules
+from backend.notifier.email_sender import send_analysis_email, send_rule_alerts_email
+from backend.portfolio.rules_engine import evaluate_all_rules, evaluate_rules_breakdown
 from backend.services import ensure_ipsa_catalog, parse_report_json, run_forensic_analysis_for_period
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -87,12 +87,30 @@ def run_sync(
             except Exception as exc:
                 logger.error("Failed analysis/email for %s %s: %s", company.ticker, resolved_period, exc)
 
-        # Evaluate personal Buy/Sell rules across all followed & portfolio stocks
+        # Evaluate personal Buy/Sell rules & 4-price bands across all followed & portfolio stocks
         try:
             rule_res = evaluate_all_rules(db, include_ai=not skip_ai)
             logger.info("Rules evaluated: %s", rule_res)
+            if send_email and settings.email_configured and rule_res.get("alerts_created", 0) > 0:
+                active_alerts = (
+                    db.query(RuleAlert)
+                    .filter(RuleAlert.is_dismissed.is_(False))
+                    .order_by(RuleAlert.triggered_at.desc())
+                    .all()
+                )
+                alerts_payload = [
+                    {
+                        "ticker": a.company_ticker,
+                        "action_type": a.action_type,
+                        "title": a.title,
+                        "reason": a.reason,
+                    }
+                    for a in active_alerts
+                ]
+                breakdowns = evaluate_rules_breakdown(db)
+                send_rule_alerts_email(alerts_payload, breakdowns)
         except Exception as exc:
-            logger.error("Rule evaluation failed: %s", exc)
+            logger.error("Rule evaluation / alert email failed: %s", exc)
 
         logger.info("Daily CMF sync finished.")
     finally:

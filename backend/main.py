@@ -33,8 +33,14 @@ from backend.ingestion.insiders import fetch_cmf_insider_transactions
 from backend.ingestion.market_data import (
     compute_ltm_multiples,
     get_chilean_macro_strip,
+    get_company_macro_drivers,
+    get_full_macro_panel,
     get_post_earnings_reaction,
     refresh_company_market_data,
+)
+from backend.ingestion.news_hype import (
+    get_company_hype_thermometer,
+    get_curated_macro_news,
 )
 from backend.ingestion.sector_analytics import (
     analyze_sector_joint,
@@ -46,7 +52,7 @@ from backend.ingestion.stock_analytics import (
     get_stock_chart_and_technicals,
     get_stock_fundamentals_and_book,
 )
-from backend.models import AnalysisReport, Company, Document, MaterialEvent
+from backend.models import AnalysisReport, Company, Document, MaterialEvent, QuarterNote
 from backend.notifier.email_sender import build_forensic_email_html, send_analysis_email
 from backend.portfolio.router import router as portfolio_router
 from backend.portfolio.rules_engine import ensure_starter_rules
@@ -80,6 +86,11 @@ class BalanceChatRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: Optional[str] = None
     password: Optional[str] = None
+
+
+class QuarterNoteUpsert(BaseModel):
+    what_they_showed: str = ""
+    what_they_hid: str = ""
 
 
 @asynccontextmanager
@@ -196,8 +207,22 @@ def health_check():
 
 @app.get("/api/market/macro")
 def get_market_macro():
-    """Live Chilean market & macro strip (UF, ETF IPSA, MSCI Chile, USD/CLP, Copper, S&P 500)."""
+    """Live Chilean market & macro strip (UF, ETF IPSA, USD/CLP, Copper, S&P 500, IBEX 35)."""
     return get_chilean_macro_strip()
+
+
+@app.get("/api/market/macro-full")
+def get_market_macro_full():
+    """Full Macro Panel (Chile + World/Spain + Commodities) + curated DF/Emol/El País/El Mundo/NYT headlines."""
+    macro = get_full_macro_panel()
+    news = get_curated_macro_news()
+    return {
+        "chile": macro.get("chile", []),
+        "world_and_spain": macro.get("world_and_spain", []),
+        "commodities": macro.get("commodities", []),
+        "updated_at": macro.get("updated_at"),
+        "news": news,
+    }
 
 
 @app.get("/api/companies")
@@ -309,6 +334,16 @@ def get_company_analysis(ticker: str, period: str, db: Session = Depends(get_db)
     if docs and docs[0].published_at:
         post_reaction = get_post_earnings_reaction(company.ticker, docs[0].published_at)
 
+    note_row = (
+        db.query(QuarterNote)
+        .filter(QuarterNote.company_ticker == ticker, QuarterNote.period == period)
+        .first()
+    )
+    try:
+        drivers = get_company_macro_drivers(company.sector, company.ticker)
+    except Exception:
+        drivers = []
+
     return {
         "company": {
             "ticker": company.ticker,
@@ -326,6 +361,12 @@ def get_company_analysis(ticker: str, period: str, db: Session = Depends(get_db)
         },
         "period": period,
         "multiples_ltm": multiples,
+        "macro_drivers": drivers,
+        "quarter_note": {
+            "what_they_showed": note_row.what_they_showed if note_row else "",
+            "what_they_hid": note_row.what_they_hid if note_row else "",
+            "updated_at": note_row.updated_at.isoformat() if note_row and note_row.updated_at else None,
+        },
         "documents": [
             {
                 "id": d.id,
@@ -561,6 +602,125 @@ def get_company_insiders(ticker: str, days: int = 365, db: Session = Depends(get
     if not company:
         raise HTTPException(status_code=404, detail="Empresa no encontrada.")
     return fetch_cmf_insider_transactions(company.rut, company.name, days=days)
+
+
+@app.get("/api/companies/{ticker}/news-hype")
+def get_company_news_hype(ticker: str, db: Session = Depends(get_db)):
+    """Objective media hype thermometer (7d vs 30d volume, % tone, DF/Emol headlines) + contrarian note."""
+    company = db.query(Company).filter(Company.ticker == ticker).first()
+    if not company:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada.")
+    return get_company_hype_thermometer(company.name, company.ticker)
+
+
+@app.get("/api/companies/{ticker}/drivers")
+def get_company_drivers(ticker: str, db: Session = Depends(get_db)):
+    company = db.query(Company).filter(Company.ticker == ticker).first()
+    if not company:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada.")
+    return {"ticker": ticker, "sector": company.sector, "drivers": get_company_macro_drivers(company.sector, company.ticker)}
+
+
+@app.get("/api/companies/{ticker}/notes/{period}")
+def get_quarter_note(ticker: str, period: str, db: Session = Depends(get_db)):
+    row = (
+        db.query(QuarterNote)
+        .filter(QuarterNote.company_ticker == ticker, QuarterNote.period == period)
+        .first()
+    )
+    return {
+        "ticker": ticker,
+        "period": period,
+        "what_they_showed": row.what_they_showed if row else "",
+        "what_they_hid": row.what_they_hid if row else "",
+        "updated_at": row.updated_at.isoformat() if row and row.updated_at else None,
+    }
+
+
+@app.post("/api/companies/{ticker}/notes/{period}")
+def save_quarter_note(ticker: str, period: str, req: QuarterNoteUpsert, db: Session = Depends(get_db)):
+    company = db.query(Company).filter(Company.ticker == ticker).first()
+    if not company:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada.")
+    row = (
+        db.query(QuarterNote)
+        .filter(QuarterNote.company_ticker == ticker, QuarterNote.period == period)
+        .first()
+    )
+    if not row:
+        row = QuarterNote(company_ticker=ticker, period=period)
+        db.add(row)
+    row.what_they_showed = (req.what_they_showed or "").strip()
+    row.what_they_hid = (req.what_they_hid or "").strip()
+    db.commit()
+    db.refresh(row)
+    return {
+        "status": "saved",
+        "ticker": ticker,
+        "period": period,
+        "what_they_showed": row.what_they_showed,
+        "what_they_hid": row.what_they_hid,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+@app.post("/api/companies/{ticker}/notes/{period}/ai-draft")
+def draft_quarter_note_with_ai(ticker: str, period: str, db: Session = Depends(get_db)):
+    """Optional AI helper: drafts bullet suggestions for 'Qué quisieron mostrar vs Qué escondieron' without saving/overwriting."""
+    from google import genai
+    from google.genai import types
+
+    company = db.query(Company).filter(Company.ticker == ticker).first()
+    if not company:
+        raise HTTPException(status_code=404, detail="Empresa no encontrada.")
+    analysis = (
+        db.query(AnalysisReport)
+        .filter(AnalysisReport.company_ticker == ticker, AnalysisReport.period == period)
+        .first()
+    )
+    if not analysis:
+        raise HTTPException(status_code=400, detail="Primero ejecuta el análisis CMF de este trimestre para sugerir un borrador.")
+
+    api_key = settings.gemini_api_key.strip()
+    if not api_key or api_key == "tu_api_key_de_google_ai_studio_aqui":
+        raise HTTPException(status_code=400, detail="GEMINI_API_KEY no configurada.")
+
+    rep = parse_report_json(analysis)
+
+    class NoteDraftSchema(BaseModel):
+        what_they_showed: str
+        what_they_hid: str
+
+    prompt = (
+        f"Eres un analista fundamental escéptico leyendo el trimestre {period} de {company.name} ({company.ticker}).\n"
+        "Con base SOLO en este resumen forense CMF, redacta dos borradores breves (3 viñetas cortas cada uno, lenguaje simple chileno):\n"
+        "1) what_they_showed: Qué cifras o narrativa quiso destacar la administración.\n"
+        "2) what_they_hid: Qué matices, alertas, efectos no recurrentes o presiones de caja quedaron en letra chica.\n\n"
+        f"DATOS:\n"
+        f"Resumen: {rep.get('executive_summary')}\n"
+        f"Fortalezas: {rep.get('strengths')}\n"
+        f"Alertas forenses: {rep.get('red_flags')}\n"
+        f"Calidad de caja: {rep.get('cash_quality_audit')}\n"
+        f"No recurrentes: {rep.get('one_off_items')}\n"
+    )
+    try:
+        client = genai.Client(api_key=api_key)
+        resp = client.models.generate_content(
+            model=settings.gemini_model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=NoteDraftSchema,
+                temperature=0.2,
+            ),
+        )
+        parsed = resp.parsed or NoteDraftSchema.model_validate_json(resp.text)
+        return {
+            "what_they_showed": parsed.what_they_showed,
+            "what_they_hid": parsed.what_they_hid,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Error generando borrador IA: {exc}")
 
 
 @app.post("/api/companies/{ticker}/chat")

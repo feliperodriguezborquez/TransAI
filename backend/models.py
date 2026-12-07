@@ -115,7 +115,9 @@ class PortfolioPosition(Base):
     shares = Column(Float, nullable=True)
     avg_buy_price = Column(Float, nullable=True)
     target_buy_price = Column(Float, nullable=True)
+    limit_buy_price = Column(Float, nullable=True)   # Sumum / Ganga compra (aún más bajo)
     target_sell_price = Column(Float, nullable=True)
+    limit_sell_price = Column(Float, nullable=True)  # Sumum / Techo venta (si todo sale perfecto)
     notes = Column(Text, nullable=True)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -193,3 +195,17 @@ class RuleAlert(Base):
     reason = Column(Text, nullable=False)
     is_dismissed = Column(Boolean, nullable=False, default=False)
     triggered_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class QuarterNote(Base):
+    """Investor's personal reading notes per company & quarter: what management showed vs. hid."""
+
+    __tablename__ = "quarter_notes"
+    __table_args__ = (UniqueConstraint("company_ticker", "period", name="uq_quarter_note"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    company_ticker = Column(String(24), ForeignKey("companies.ticker"), nullable=False, index=True)
+    period = Column(String(16), nullable=False, index=True)
+    what_they_showed = Column(Text, nullable=True)
+    what_they_hid = Column(Text, nullable=True)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)

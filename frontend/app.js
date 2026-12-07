@@ -21,6 +21,11 @@ const state = {
   calTypeFilter: "ALL", // ALL | RESULTADOS | DIVIDENDO | JUNTA | PUBLICADO
   rules: [],
   alerts: [],
+  rulesBreakdown: [],
+  expandedRuleCards: {},
+  macroFull: null,
+  macroPanelGroup: "chile",
+  macroNewsGroup: "chile",
   transactions: [],
   inboxConfig: {},
   // CMF Explorer
@@ -310,6 +315,138 @@ function statusPill(st) {
   return `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${cls}">${lbl}</span>`;
 }
 
+function renderPriceRuler(p) {
+  const levels = [
+    { key: "limit_buy", label: "Lím. Compra", val: p.limit_buy_price, color: "#10b981" },
+    { key: "target_buy", label: "Obj. Compra", val: p.target_buy_price, color: "#34d399" },
+    { key: "target_sell", label: "Obj. Venta", val: p.target_sell_price, color: "#f59e0b" },
+    { key: "limit_sell", label: "Lím. Venta", val: p.limit_sell_price, color: "#ef4444" },
+  ].filter((x) => x.val !== null && x.val !== undefined && Number(x.val) > 0);
+
+  if (!levels.length || !p.last_price) {
+    return `<div class="surface-subtle px-3.5 py-2.5 flex items-center justify-between text-xs">
+      <span class="txt-muted">Sin precios objetivo/límite configurados para la regla visual.</span>
+      <button onclick="openPositionModal('${esc(p.ticker)}')" class="txt-gold font-bold hover:underline">+ Definir precios</button>
+    </div>`;
+  }
+
+  const allVals = [...levels.map((l) => Number(l.val)), Number(p.last_price)];
+  const rawMin = Math.min(...allVals);
+  const rawMax = Math.max(...allVals);
+  const pad = Math.max((rawMax - rawMin) * 0.12, p.last_price * 0.04, 1);
+  const minV = rawMin - pad;
+  const maxV = rawMax + pad;
+  const posPct = (v) => Math.max(2, Math.min(98, ((Number(v) - minV) / (maxV - minV)) * 100));
+
+  const pz = p.price_zone || {};
+  const zoneCls =
+    pz.zone === "LIMITE_COMPRA" || pz.zone === "OBJETIVO_COMPRA"
+      ? "pill-pos"
+      : pz.zone === "LIMITE_VENTA" || pz.zone === "OBJETIVO_VENTA"
+      ? "pill-warn"
+      : "pill-neutral";
+
+  const todayPos = posPct(p.last_price);
+  const markersHtml = levels
+    .map((l) => {
+      const x = posPct(l.val);
+      return `<div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 flex flex-col items-center" style="left:${x.toFixed(1)}%" title="${l.label}: $${fmtNum(l.val)}">
+        <span class="w-2.5 h-2.5 rounded-full border-2 border-[var(--bg-surface)]" style="background:${l.color}"></span>
+      </div>`;
+    })
+    .join("");
+
+  const legendHtml = levels
+    .map((l) => {
+      const diffPct = ((Number(l.val) - Number(p.last_price)) / Number(p.last_price)) * 100;
+      const reached =
+        (l.key.includes("buy") && p.last_price <= l.val) || (l.key.includes("sell") && p.last_price >= l.val);
+      return `<div class="flex flex-col">
+        <span class="text-[10px] font-bold uppercase tracking-wide" style="color:${l.color}">${l.label}</span>
+        <span class="font-num font-bold txt-primary text-xs">$${fmtNum(l.val)}
+          <span class="text-[10px] font-semibold ${reached ? "txt-pos" : "txt-muted"}">${reached ? "✓" : `(${diffPct >= 0 ? "+" : ""}${diffPct.toFixed(1)}%)`}</span>
+        </span>
+      </div>`;
+    })
+    .join("");
+
+  return `
+  <div class="surface-subtle p-3.5 space-y-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="font-bold px-2.5 py-0.5 rounded-full ${zoneCls}">${esc(pz.label || "Rango")}</span>
+        <span class="txt-secondary text-[11px]">${esc(pz.summary || "")}</span>
+      </div>
+      <span class="font-num font-extrabold txt-gold text-xs">HOY: $${fmtNum(p.last_price)}</span>
+    </div>
+
+    <div class="relative h-5 flex items-center">
+      <div class="w-full h-2 rounded-full overflow-hidden flex" style="background:var(--border-strong);">
+        <div class="h-full" style="width:30%;background:linear-gradient(90deg, rgba(16,185,129,0.55), rgba(52,211,153,0.22));"></div>
+        <div class="h-full flex-1" style="background:rgba(148,163,184,0.12);"></div>
+        <div class="h-full" style="width:30%;background:linear-gradient(90deg, rgba(245,158,11,0.25), rgba(239,68,68,0.55));"></div>
+      </div>
+      ${markersHtml}
+      <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-10" style="left:${todayPos.toFixed(1)}%" title="Precio hoy: $${fmtNum(p.last_price)}">
+        <div class="w-4 h-4 rounded-full border-2 border-white shadow-md" style="background:var(--accent-gold-bright);"></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">${legendHtml}</div>
+  </div>`;
+}
+
+function renderRuleBreakdownTable(bd, compact = false) {
+  if (!bd || !bd.rules || !bd.rules.length) {
+    return `<p class="text-xs txt-muted">Sin reglas configuradas para evaluar.</p>`;
+  }
+  const rows = bd.rules
+    .map((r) => {
+      const badge =
+        r.status === "CUMPLE"
+          ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full pill-pos">✓ CUMPLE</span>`
+          : r.status === "NO_CUMPLE"
+          ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full pill-neg">✗ NO</span>`
+          : r.status === "TEXTO_IA"
+          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full pill-info">IA</span>`
+          : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full pill-neutral">Sin dato</span>`;
+      const gapCls = r.status === "CUMPLE" ? "txt-pos font-bold" : r.status === "NO_CUMPLE" ? "txt-secondary" : "txt-muted";
+      return `
+      <tr>
+        <td class="${compact ? "py-1.5 px-2.5" : "py-2 px-3"}">
+          <span class="text-xs font-semibold txt-primary">${esc(r.name)}</span>
+          <span class="ml-1.5 text-[10px] font-bold txt-muted uppercase">${esc(r.action_type)}</span>
+        </td>
+        <td class="${compact ? "py-1.5 px-2" : "py-2 px-3"} text-right font-num text-xs txt-primary">${esc(r.actual_display)}</td>
+        <td class="${compact ? "py-1.5 px-2" : "py-2 px-3"} text-right font-num text-xs txt-muted">${esc(r.target_display)}</td>
+        <td class="${compact ? "py-1.5 px-2.5" : "py-2 px-3"} text-xs ${gapCls}">${esc(r.gap_display)}</td>
+        <td class="${compact ? "py-1.5 px-2" : "py-2 px-3"} text-right">${badge}</td>
+      </tr>`;
+    })
+    .join("");
+
+  return `
+  <div class="overflow-x-auto rounded-lg border border-token">
+    <table class="fin-table w-full text-left">
+      <thead class="text-[10px] uppercase">
+        <tr>
+          <th class="py-1.5 px-2.5">Regla</th>
+          <th class="py-1.5 px-2 text-right">Actual</th>
+          <th class="py-1.5 px-2 text-right">Meta</th>
+          <th class="py-1.5 px-2.5">Por cuánto</th>
+          <th class="py-1.5 px-2 text-right">Estado</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>`;
+}
+
+window.toggleCardRules = function (ticker) {
+  state.expandedRuleCards[ticker] = !state.expandedRuleCards[ticker];
+  renderPortfolioList();
+};
+
 function renderPortfolioList() {
   const el = document.getElementById("portfolio-cards");
   const filtered = state.portfolio.filter((p) => state.bucketFilter === "ALL" || p.status === state.bucketFilter);
@@ -322,7 +459,7 @@ function renderPortfolioList() {
         </div>
         <h3 class="text-base font-bold txt-primary">Todavía no has clasificado acciones en este filtro</h3>
         <p class="text-sm txt-secondary max-w-md mx-auto">
-          Haz clic en <strong>+ Agregar Acción</strong> para marcar las empresas que ya tienes en portafolio, las que quieres comprar (con tu precio objetivo) o las que evalúas vender.
+          Haz clic en <strong>+ Agregar Acción</strong> para marcar las empresas que ya tienes en portafolio, sus precios objetivo/límite de compra y venta, y ver la regla visual en vivo.
         </p>
         <button onclick="openPositionModal()" class="btn-primary px-5 py-2.5 text-sm">+ Agregar mi primera acción</button>
       </div>`;
@@ -331,11 +468,19 @@ function renderPortfolioList() {
 
   el.innerHTML = filtered
     .map((p) => {
-      const hitBuy = p.last_price && p.target_buy_price && p.last_price <= p.target_buy_price;
-      const hitSell = p.last_price && p.target_sell_price && p.last_price >= p.target_sell_price;
       const verdictPill = p.latest_verdict
         ? `<span class="text-xs font-bold px-2 py-0.5 rounded-full pill-neutral">CMF: ${esc(p.latest_verdict)} (${esc(p.latest_period)})</span>`
         : "";
+      const bd = p.rules_breakdown || {};
+      const hasHit = (bd.buy_hits || 0) + (bd.sell_hits || 0) > 0;
+      const isExpanded =
+        state.expandedRuleCards[p.ticker] !== undefined ? state.expandedRuleCards[p.ticker] : hasHit;
+
+      const rulePillCls = bd.buy_hits > 0 ? "pill-pos" : bd.sell_hits > 0 ? "pill-warn" : "pill-neutral";
+      const ruleSummaryLabel =
+        bd.evaluable_count > 0
+          ? `⚖ ${bd.passed_count}/${bd.evaluable_count} reglas`
+          : `⚖ Ver reglas`;
 
       return `
       <div class="surface-card p-5 space-y-3.5">
@@ -356,33 +501,118 @@ function renderPortfolioList() {
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 surface-subtle p-3.5 text-xs">
-          <div>
-            <span class="block txt-muted font-semibold mb-0.5">Posición / Promedio</span>
-            <span class="font-num font-bold txt-primary">${p.shares ? `${fmtNum(p.shares)} acc.` : "—"} ${p.avg_buy_price ? `@ $${fmtNum(p.avg_buy_price)}` : ""}</span>
-            ${p.pnl_pct !== null ? `<span class="ml-1">${fmtPct(p.pnl_pct)}</span>` : ""}
+        <!-- 4-Price Visual Ruler -->
+        ${renderPriceRuler(p)}
+
+        <!-- Compact Position + Multiples Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 text-xs px-1">
+          <div class="flex flex-wrap items-center gap-4">
+            <span>
+              <span class="txt-muted font-semibold">Posición:</span>
+              <strong class="font-num txt-primary ml-1">${p.shares ? `${fmtNum(p.shares)} acc.` : "—"} ${p.avg_buy_price ? `@ $${fmtNum(p.avg_buy_price)}` : ""}</strong>
+              ${p.pnl_pct !== null ? `<span class="ml-1">${fmtPct(p.pnl_pct)}</span>` : ""}
+            </span>
+            <span>
+              <span class="txt-muted font-semibold">Múltiplos LTM:</span>
+              <strong class="font-num txt-info ml-1">P/U ${p.pe_ltm ? `${p.pe_ltm}x` : "—"} · EV/EB ${p.ev_ebitda_ltm ? `${p.ev_ebitda_ltm}x` : "—"}</strong>
+            </span>
           </div>
-          <div>
-            <span class="block txt-muted font-semibold mb-0.5">Objetivo Compra</span>
-            <span class="font-num font-bold ${hitBuy ? "txt-pos" : "txt-primary"}">${p.target_buy_price ? `$${fmtNum(p.target_buy_price)}` : "—"} ${hitBuy ? "✓ ALCANZADO" : ""}</span>
-          </div>
-          <div>
-            <span class="block txt-muted font-semibold mb-0.5">Objetivo Venta</span>
-            <span class="font-num font-bold ${hitSell ? "txt-warn" : "txt-primary"}">${p.target_sell_price ? `$${fmtNum(p.target_sell_price)}` : "—"} ${hitSell ? "✓ ALCANZADO" : ""}</span>
-          </div>
-          <div>
-            <span class="block txt-muted font-semibold mb-0.5">Múltiplos LTM</span>
-            <span class="font-num font-bold txt-info">P/U ${p.pe_ltm ? `${p.pe_ltm}x` : "—"} · EV/EB ${p.ev_ebitda_ltm ? `${p.ev_ebitda_ltm}x` : "—"}</span>
-          </div>
+
+          <button type="button" onclick="toggleCardRules('${esc(p.ticker)}')" class="text-xs font-bold px-2.5 py-1 rounded-full ${rulePillCls} hover:brightness-110 transition">
+            ${ruleSummaryLabel} ${isExpanded ? "▴" : "▾"}
+          </button>
         </div>
 
-        <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
-          <button onclick="openPositionModal('${esc(p.ticker)}')" class="btn-secondary px-3.5 py-1.5 text-xs">Editar</button>
+        ${isExpanded ? `<div class="pt-1">${renderRuleBreakdownTable(bd, true)}</div>` : ""}
+
+        <div class="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-token">
+          <button onclick="openPositionModal('${esc(p.ticker)}')" class="btn-secondary px-3.5 py-1.5 text-xs">Editar Precios</button>
           <button onclick="removePosition('${esc(p.ticker)}')" class="pill-neg px-3 py-1.5 rounded-[10px] text-xs font-bold">Quitar</button>
           <button onclick="openCompanyInCmf('${esc(p.ticker)}')" class="btn-primary px-4 py-1.5 text-xs">Ver Análisis CMF →</button>
         </div>
       </div>`;
     })
+    .join("");
+}
+
+async function loadFullMacroPanel() {
+  try {
+    state.macroFull = await apiFetch("/api/market/macro-full");
+    renderHomeMacroGrid();
+    renderHomeMacroNews();
+  } catch (_) {
+    const g = document.getElementById("home-macro-grid");
+    if (g) g.innerHTML = `<div class="col-span-2 text-xs txt-muted py-2">No se pudo cargar el panel macro ahora.</div>`;
+  }
+}
+
+function renderHomeMacroGrid() {
+  const el = document.getElementById("home-macro-grid");
+  if (!el || !state.macroFull) return;
+  const grp = state.macroPanelGroup;
+  const items =
+    grp === "chile"
+      ? state.macroFull.chile || []
+      : grp === "world"
+      ? state.macroFull.world_and_spain || []
+      : state.macroFull.commodities || [];
+
+  if (!items.length) {
+    el.innerHTML = `<div class="col-span-2 text-xs txt-muted py-2">Sin datos disponibles.</div>`;
+    return;
+  }
+
+  el.innerHTML = items
+    .map((it) => {
+      const valStr =
+        it.unit === "CLP"
+          ? `$${fmtNum(it.value, it.decimals)}`
+          : it.unit === "%"
+          ? `${fmtNum(it.value, it.decimals)}%`
+          : it.unit.startsWith("US")
+          ? `US$${fmtNum(it.value, it.decimals)}`
+          : fmtNum(it.value, it.decimals);
+      const chg =
+        it.change_pct !== null && it.change_pct !== undefined
+          ? `<span class="text-[11px] font-num font-bold ${it.change_pct >= 0 ? "txt-pos" : "txt-neg"}">${it.change_pct >= 0 ? "▲" : "▼"}${Math.abs(it.change_pct).toFixed(2)}%</span>`
+          : `<span class="text-[10px] txt-muted">${esc(it.date || "BCCh")}</span>`;
+      return `
+      <div class="surface-subtle p-2.5 space-y-0.5" title="${esc(it.note || "")}">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase txt-muted truncate">${esc(it.label)}</span>
+          ${chg}
+        </div>
+        <div class="font-num font-extrabold text-sm txt-primary">${valStr} <span class="text-[10px] font-sans font-normal txt-muted">${it.unit !== "CLP" && it.unit !== "%" && !it.unit.startsWith("US") ? esc(it.unit) : ""}</span></div>
+      </div>`;
+    })
+    .join("");
+}
+
+function renderHomeMacroNews() {
+  const el = document.getElementById("home-macro-news");
+  if (!el || !state.macroFull?.news) return;
+  const list =
+    state.macroNewsGroup === "chile"
+      ? state.macroFull.news.chile || []
+      : state.macroFull.news.spain_and_world || [];
+
+  if (!list.length) {
+    el.innerHTML = `<div class="text-xs txt-muted py-2">Sin titulares cargados en este momento.</div>`;
+    return;
+  }
+
+  el.innerHTML = list
+    .slice(0, 6)
+    .map(
+      (n) => `
+      <a href="${esc(n.link)}" target="_blank" rel="noopener" class="block surface-subtle p-2.5 hover:brightness-105 transition space-y-1">
+        <div class="flex items-center justify-between gap-2 text-[10px]">
+          <span class="font-bold txt-gold uppercase truncate">${esc(n.source || "Prensa")}</span>
+          <span class="font-num txt-muted shrink-0">${esc(n.published_at || "")}</span>
+        </div>
+        <div class="text-xs font-semibold txt-primary leading-snug line-clamp-2">${esc(n.title)}</div>
+      </a>`
+    )
     .join("");
 }
 
@@ -420,8 +650,10 @@ window.openPositionModal = function (ticker = null) {
   document.getElementById("pos-status").value = existing?.status || "TENGO";
   document.getElementById("pos-shares").value = existing?.shares ?? "";
   document.getElementById("pos-avg").value = existing?.avg_buy_price ?? "";
+  document.getElementById("pos-lbuy").value = existing?.limit_buy_price ?? "";
   document.getElementById("pos-tbuy").value = existing?.target_buy_price ?? "";
   document.getElementById("pos-tsell").value = existing?.target_sell_price ?? "";
+  document.getElementById("pos-lsell").value = existing?.limit_sell_price ?? "";
   document.getElementById("pos-notes").value = existing?.notes || "";
   openModal("position-modal");
 };
@@ -649,15 +881,66 @@ window.deleteCalEvent = async function (id) {
 // ==========================================
 async function loadRules() {
   try {
-    const res = await apiFetch("/api/rules");
+    const [res, bdRes] = await Promise.all([apiFetch("/api/rules"), apiFetch("/api/rules/breakdown")]);
     state.rules = res.rules || [];
     state.alerts = res.alerts || [];
+    state.rulesBreakdown = bdRes || [];
     updateAlertsBadge();
     renderRulesAlerts();
+    renderRulesBreakdownMatrix();
     renderRulesList();
   } catch (err) {
     showToast(`Error cargando reglas: ${err.message}`, true);
   }
+}
+
+window.sendRuleAlertsEmailFromUI = async function () {
+  setGlobalProgress(true, "Evaluando precios y enviando alertas por correo...");
+  try {
+    const res = await apiFetch("/api/rules/send-alerts-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    if (res.sent) {
+      showToast(`Correo enviado a ${res.sent_to} con ${res.alert_count} alerta(s) y su desglose.`);
+    } else {
+      showToast(res.message || "Sin alertas activas para enviar hoy.");
+    }
+  } catch (err) {
+    showToast(err.message, true);
+  } finally {
+    setGlobalProgress(false);
+  }
+};
+
+function renderRulesBreakdownMatrix() {
+  const el = document.getElementById("rules-breakdown-container");
+  if (!el) return;
+  if (!state.rulesBreakdown.length) {
+    el.innerHTML = `<p class="text-sm txt-muted">Agrega acciones a tu Portafolio o márcalas con ★ para ver el desglose regla por regla.</p>`;
+    return;
+  }
+  el.innerHTML = state.rulesBreakdown
+    .map((b) => {
+      const pz = b.price_zone || {};
+      const badgeCls = b.buy_hits > 0 ? "pill-pos" : b.sell_hits > 0 ? "pill-warn" : "pill-neutral";
+      return `
+      <div class="surface-subtle p-4 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-extrabold txt-primary">${esc(b.name)}</span>
+            <span class="text-xs font-num txt-muted">(${esc(b.ticker.replace(".SN", ""))})</span>
+            ${b.last_price ? `<span class="text-xs font-num font-bold txt-gold">$${fmtNum(b.last_price)}</span>` : ""}
+            <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${badgeCls}">${b.passed_count}/${b.evaluable_count} cumplidas</span>
+            ${pz.label && pz.zone !== "SIN_PRECIOS" ? `<span class="text-[11px] txt-secondary">${esc(pz.label)}</span>` : ""}
+          </div>
+          <button onclick="openCompanyInCmf('${esc(b.ticker)}')" class="text-xs font-bold txt-info hover:underline">Ver Análisis →</button>
+        </div>
+        ${renderRuleBreakdownTable(b, false)}
+      </div>`;
+    })
+    .join("");
 }
 
 window.runRulesEval = async function () {
@@ -845,7 +1128,7 @@ window.selectCompany = async function (ticker, preferredPeriod = null) {
     state.currentPeriod = "auto";
     state.currentPayload = null;
     renderCmfEmpty(comp, false);
-    renderTabHechos();
+    switchDashTab(state.activeDashTab);
   }
 };
 
@@ -877,15 +1160,12 @@ async function loadAnalysis(ticker, period) {
 
   if (!payload.analysis) {
     renderCmfEmpty(payload.company, hasDocs);
-    renderTabHechos();
+    switchDashTab(state.activeDashTab);
     return;
   }
 
   document.getElementById("dash-empty").classList.add("hidden");
   renderTabResumen(payload.analysis);
-  renderTabTabla(payload.analysis);
-  renderTabForense(payload.analysis);
-  renderTabHechos();
   switchDashTab(state.activeDashTab);
 }
 
@@ -897,7 +1177,7 @@ function renderCmfEmpty(comp, hasDocs) {
     ? "Ya descargamos los PDFs oficiales arriba. Haz clic en <strong>↻ Re-analizar con IA</strong> para generar el informe."
     : "Haz clic abajo para descargar directo desde <strong>cmfchile.cl</strong> los Estados Financieros, el Análisis Razonado y los Hechos Esenciales recientes, y generar el resumen forense automático.";
   document.getElementById("dash-empty").classList.remove("hidden");
-  ["resumen", "tabla", "forense"].forEach((t) => document.getElementById(`tab-${t}`).classList.add("hidden"));
+  document.getElementById("tab-resumen")?.classList.add("hidden");
   if (!hasDocs) {
     document.getElementById("pdf-downloads-bar").classList.add("hidden");
     document.getElementById("btn-send-email").classList.add("hidden");
@@ -995,10 +1275,96 @@ function renderCashChart(series) {
   });
 }
 
+window.saveQuarterNote = async function () {
+  if (!state.currentTicker || !state.currentPeriod || state.currentPeriod === "auto") return;
+  const showed = document.getElementById("note-showed")?.value || "";
+  const hid = document.getElementById("note-hid")?.value || "";
+  try {
+    const res = await apiFetch(
+      `/api/companies/${encodeURIComponent(state.currentTicker)}/notes/${encodeURIComponent(state.currentPeriod)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ what_they_showed: showed, what_they_hid: hid }),
+      }
+    );
+    if (state.currentPayload) state.currentPayload.quarter_note = res;
+    const st = document.getElementById("note-saved-badge");
+    if (st) st.textContent = "✓ Guardado";
+    showToast("Notas del trimestre guardadas.");
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+window.draftQuarterNoteAi = async function () {
+  if (!state.currentTicker || !state.currentPeriod || state.currentPeriod === "auto") return;
+  const elS = document.getElementById("note-showed");
+  const elH = document.getElementById("note-hid");
+  if ((elS?.value.trim() || elH?.value.trim()) && !confirm("Ya tienes texto escrito. ¿Quieres agregar las sugerencias de la IA debajo de tus notas?")) {
+    return;
+  }
+  const btn = document.getElementById("btn-note-ai-draft");
+  if (btn) { btn.disabled = true; btn.textContent = "Generando sugerencias..."; }
+  try {
+    const res = await apiFetch(
+      `/api/companies/${encodeURIComponent(state.currentTicker)}/notes/${encodeURIComponent(state.currentPeriod)}/ai-draft`,
+      { method: "POST" }
+    );
+    if (elS) elS.value = elS.value.trim() ? `${elS.value.trim()}\n\n[Sugerencia IA]\n${res.what_they_showed}` : res.what_they_showed;
+    if (elH) elH.value = elH.value.trim() ? `${elH.value.trim()}\n\n[Sugerencia IA]\n${res.what_they_hid}` : res.what_they_hid;
+    showToast("Borrador sugerido cargado. Edítalo a tu gusto y presiona Guardar.");
+  } catch (err) {
+    showToast(err.message, true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "✦ Sugerir borrador IA"; }
+  }
+};
+
+function renderCompanyDriversBlock(drivers) {
+  if (!drivers || !drivers.length) return "";
+  const cards = drivers
+    .map((d) => {
+      const valStr =
+        d.unit === "CLP"
+          ? `$${fmtNum(d.value, d.decimals)}`
+          : d.unit === "%"
+          ? `${fmtNum(d.value, d.decimals)}%`
+          : d.unit.startsWith("US")
+          ? `US$${fmtNum(d.value, d.decimals)}`
+          : fmtNum(d.value, d.decimals);
+      const chg =
+        d.change_pct !== null && d.change_pct !== undefined
+          ? `<span class="text-xs font-num font-bold ${d.change_pct >= 0 ? "txt-pos" : "txt-neg"}">${d.change_pct >= 0 ? "▲" : "▼"}${Math.abs(d.change_pct).toFixed(2)}%</span>`
+          : "";
+      return `
+      <div class="surface-subtle p-3 space-y-1">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[11px] font-bold uppercase txt-gold">${esc(d.label)}</span>
+          ${chg}
+        </div>
+        <div class="text-sm font-num font-extrabold txt-primary">${valStr}</div>
+        <p class="text-[11px] txt-muted leading-snug">${esc(d.why || d.note || "")}</p>
+      </div>`;
+    })
+    .join("");
+  return `
+  <div class="surface-card p-5 space-y-3">
+    <div>
+      <span class="text-[10px] font-bold uppercase tracking-widest txt-gold">Variables que mueven esta empresa</span>
+      <h3 class="text-base font-bold txt-primary">Drivers Macro y Commodities del Rubro</h3>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">${cards}</div>
+  </div>`;
+}
+
 function renderTabResumen(report) {
   const el = document.getElementById("tab-resumen");
   const vCls =
     report.verdict === "POSITIVO" ? "pill-pos" : report.verdict === "ALERTA" ? "pill-neg" : report.verdict === "MIXTO" ? "pill-warn" : "pill-neutral";
+
+  const driversHtml = renderCompanyDriversBlock(state.currentPayload?.macro_drivers || []);
+  const note = state.currentPayload?.quarter_note || { what_they_showed: "", what_they_hid: "" };
 
   const strengths = (report.strengths || [])
     .map(
@@ -1022,13 +1388,102 @@ function renderTabResumen(report) {
     )
     .join("");
 
+  const rows = (report.metrics_table || [])
+    .map((m) => {
+      const isDebt = m.metric_name.toLowerCase().includes("deuda");
+      return `
+      <tr>
+        <td class="py-3 px-4 font-bold txt-primary">${esc(m.metric_name)} <span class="block text-xs font-normal txt-muted">${esc(m.unit)}</span></td>
+        <td class="py-3 px-4 text-right font-num font-semibold txt-primary">${fmtNum(m.current_quarter, 1)}</td>
+        <td class="py-3 px-4 text-right">${fmtPct(m.delta_qoq_pct, isDebt)}</td>
+        <td class="py-3 px-4 text-right">${fmtPct(m.delta_yoy_pct, isDebt)}</td>
+        <td class="py-3 px-4 text-right font-num font-bold txt-info">${fmtNum(m.ltm_value, 1)}</td>
+        <td class="py-3 px-4 text-sm txt-secondary min-w-[240px]">
+          <div class="mb-1.5">${esc(m.driver_explanation)}</div>
+          ${renderCitationBadge(m.citation)}
+        </td>
+      </tr>`;
+    })
+    .join("");
+
+  const cq = report.cash_quality_audit || {};
+  const oneOffs = (report.one_off_items || [])
+    .map(
+      (o) => `<div class="surface-subtle p-3.5 space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-sm font-bold txt-primary">${esc(o.description)}</span>
+          <span class="text-xs font-bold px-2.5 py-0.5 rounded-full pill-warn">${esc(o.direction.replace(/_/g, " "))}</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-num font-bold txt-info">${o.amount !== null ? `${fmtNum(o.amount, 1)} ${esc(o.unit)}` : "No desglosado"}</span>
+          ${renderCitationBadge(o.citation)}
+        </div>
+      </div>`
+    )
+    .join("");
+
+  const narrative = (report.narrative_consistency || [])
+    .map(
+      (n) => `<div class="surface-subtle p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold px-2.5 py-1 rounded-full pill-info">${esc(n.status.replace(/_/g, " "))}</span>
+          ${renderCitationBadge(n.citation)}
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+          <div class="surface-card p-3"><strong class="block text-xs txt-muted uppercase mb-1">Qué dice la gerencia</strong><span class="txt-primary">${esc(n.management_claim)}</span></div>
+          <div class="surface-card p-3"><strong class="block text-xs txt-info uppercase mb-1">Qué muestran las Notas / Flujos</strong><span class="txt-primary">${esc(n.accounting_reality)}</span></div>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  const forward = (report.forward_signals || [])
+    .map(
+      (f) => `<div class="surface-subtle p-3.5 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold uppercase txt-gold">${esc(f.category.replace(/_/g, " "))}</span>
+          <span class="text-xs font-bold txt-muted">${esc(f.horizon)} · ${esc(f.impact)}</span>
+        </div>
+        <p class="text-sm txt-primary">${esc(f.signal)}</p>
+        <div>${renderCitationBadge(f.citation)}</div>
+      </div>`
+    )
+    .join("");
+
   el.innerHTML = `
+    ${driversHtml}
+
     <div class="rounded-2xl p-5 ${vCls} space-y-2">
       <div class="flex items-center justify-between">
         <span class="text-sm font-extrabold uppercase tracking-wide">Veredicto Ejecutivo: ${esc(report.verdict)}</span>
         <span class="text-xs font-semibold opacity-80">Moneda: ${esc(report.reporting_currency)}</span>
       </div>
       <p class="text-[15px] leading-relaxed txt-primary">${esc(report.executive_summary)}</p>
+    </div>
+
+    <!-- PERSONAL READING NOTEBOOK: QUÉ QUISIERON MOSTRAR VS QUÉ ESCONDIERON -->
+    <div class="surface-card p-5 space-y-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-widest txt-gold">Cuaderno Personal · ${esc(state.currentPeriod)}</span>
+          <h3 class="text-base font-bold txt-primary">Mi Lectura del Balance: ¿Qué quisieron mostrar vs. Qué escondieron?</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="note-saved-badge" class="text-xs font-bold txt-pos">${note.updated_at ? "✓ Guardado" : ""}</span>
+          <button id="btn-note-ai-draft" type="button" onclick="draftQuarterNoteAi()" class="btn-secondary px-3 py-1.5 text-xs">✦ Sugerir borrador IA</button>
+          <button type="button" onclick="saveQuarterNote()" class="btn-primary px-4 py-1.5 text-xs">💾 Guardar mis notas</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase txt-pos mb-1.5">Qué quisieron mostrar (titular / discurso)</label>
+          <textarea id="note-showed" rows="4" placeholder="Anota qué cifras o logros quiso destacar la gerencia este trimestre..." class="input-field w-full p-3 text-sm">${esc(note.what_they_showed || "")}</textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase txt-neg mb-1.5">Qué intentaron esconder / letra chica</label>
+          <textarea id="note-hid" rows="4" placeholder="Anota qué quedó escondido en notas, caja, deuda o efectos no recurrentes..." class="input-field w-full p-3 text-sm">${esc(note.what_they_hid || "")}</textarea>
+        </div>
+      </div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -1042,43 +1497,10 @@ function renderTabResumen(report) {
       </div>
     </div>
 
-    <div class="surface-card p-5 space-y-3">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-bold txt-primary">Utilidad Contable vs. Caja Real (FCO y FCF)</h3>
-          <p class="text-xs txt-muted">Unidad: ${esc(report.cash_quality_audit?.unit || report.reporting_currency)}</p>
-        </div>
-        ${renderCitationBadge(report.cash_quality_audit?.citation)}
-      </div>
-      <div class="h-64"><canvas id="cash-quality-chart"></canvas></div>
-    </div>`;
-
-  renderCashChart(report.cash_quality_audit?.historical_series || []);
-}
-
-function renderTabTabla(report) {
-  const rows = (report.metrics_table || [])
-    .map((m) => {
-      const isDebt = m.metric_name.toLowerCase().includes("deuda");
-      return `
-      <tr>
-        <td class="py-3 px-4 font-bold txt-primary">${esc(m.metric_name)} <span class="block text-xs font-normal txt-muted">${esc(m.unit)}</span></td>
-        <td class="py-3 px-4 text-right font-num font-semibold txt-primary">${fmtNum(m.current_quarter, 1)}</td>
-        <td class="py-3 px-4 text-right">${fmtPct(m.delta_qoq_pct, isDebt)}</td>
-        <td class="py-3 px-4 text-right">${fmtPct(m.delta_yoy_pct, isDebt)}</td>
-        <td class="py-3 px-4 text-right font-num font-bold txt-info">${fmtNum(m.ltm_value, 1)}</td>
-        <td class="py-3 px-4 text-sm txt-secondary min-w-[260px]">
-          <div class="mb-1.5">${esc(m.driver_explanation)}</div>
-          ${renderCitationBadge(m.citation)}
-        </td>
-      </tr>`;
-    })
-    .join("");
-
-  document.getElementById("tab-tabla").innerHTML = `
+    <!-- Comparativa QoQ / YoY / LTM -->
     <div class="surface-card overflow-hidden">
       <div class="px-5 py-4 border-b border-token surface-subtle rounded-none border-x-0 border-t-0">
-        <h3 class="text-base font-bold txt-primary">Comparativa Trimestral (QoQ), Anual (YoY) y Últimos 12 Meses (LTM)</h3>
+        <h3 class="text-base font-bold txt-primary">Tabla Comparativa Trimestral (QoQ), Anual (YoY) y 12 Meses (LTM)</h3>
       </div>
       <div class="overflow-x-auto">
         <table class="fin-table w-full text-sm text-left">
@@ -1095,100 +1517,44 @@ function renderTabTabla(report) {
           <tbody>${rows}</tbody>
         </table>
       </div>
-    </div>`;
-}
-
-function renderTabForense(report) {
-  const cq = report.cash_quality_audit || {};
-  const oneOffs = (report.one_off_items || [])
-    .map(
-      (o) => `<div class="surface-subtle p-4 space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-sm font-bold txt-primary">${esc(o.description)}</span>
-          <span class="text-xs font-bold px-2.5 py-0.5 rounded-full pill-warn">${esc(o.direction.replace(/_/g, " "))}</span>
-        </div>
-        <div class="flex items-center justify-between">
-          <span class="text-sm font-num font-bold txt-info">${o.amount !== null ? `${fmtNum(o.amount, 1)} ${esc(o.unit)}` : "No desglosado"}</span>
-          ${renderCitationBadge(o.citation)}
-        </div>
-      </div>`
-    )
-    .join("");
-
-  const narrative = (report.narrative_consistency || [])
-    .map(
-      (n) => `<div class="surface-subtle p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold px-2.5 py-1 rounded-full pill-info">${esc(n.status.replace(/_/g, " "))}</span>
-          ${renderCitationBadge(n.citation)}
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-          <div class="surface-card p-3"><strong class="block text-xs txt-muted uppercase mb-1">Qué dice la gerencia</strong><span class="txt-primary">${esc(n.management_claim)}</span></div>
-          <div class="surface-card p-3"><strong class="block text-xs txt-info uppercase mb-1">Qué muestran las Notas / Flujos</strong><span class="txt-primary">${esc(n.accounting_reality)}</span></div>
-        </div>
-      </div>`
-    )
-    .join("");
-
-  const forward = (report.forward_signals || [])
-    .map(
-      (f) => `<div class="surface-subtle p-4 space-y-1.5">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-extrabold uppercase txt-gold">${esc(f.category.replace(/_/g, " "))}</span>
-          <span class="text-xs font-bold txt-muted">${esc(f.horizon)} · ${esc(f.impact)}</span>
-        </div>
-        <p class="text-sm txt-primary">${esc(f.signal)}</p>
-        <div>${renderCitationBadge(f.citation)}</div>
-      </div>`
-    )
-    .join("");
-
-  document.getElementById("tab-forense").innerHTML = `
-    <div class="surface-card p-5 space-y-2.5">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold txt-primary">Auditoría de Calidad de Caja</h3>
-        <span class="text-xs font-bold px-3 py-1 rounded-full pill-info">${esc(cq.quality_rating || "N/A")}</span>
-      </div>
-      <p class="text-sm txt-secondary leading-relaxed">${esc(cq.net_income_vs_fco_analysis || "")}</p>
-      <div>${renderCitationBadge(cq.citation)}</div>
     </div>
-    <div class="surface-card p-5 space-y-3"><h3 class="text-base font-bold txt-primary">Efectos No Recurrentes Aislados (One-Offs)</h3>${oneOffs || '<p class="text-sm txt-muted">Sin efectos no recurrentes relevantes.</p>'}</div>
-    <div class="surface-card p-5 space-y-3"><h3 class="text-base font-bold txt-primary">Consistencia Narrativa (Discurso vs. Realidad)</h3>${narrative || '<p class="text-sm txt-muted">Sin discrepancias relevantes.</p>'}</div>
-    <div class="surface-card p-5 space-y-3"><h3 class="text-base font-bold txt-primary">Qué Mirar Hacia Adelante (Deuda &lt;12m, CapEx, Covenants)</h3>${forward || '<p class="text-sm txt-muted">Sin señales extraídas.</p>'}</div>`;
-}
 
-function renderTabHechos() {
-  const el = document.getElementById("tab-hechos");
-  if (!state.currentEvents.length) {
-    el.innerHTML = `<div class="surface-card p-6 text-center text-sm txt-muted">No hay Hechos Esenciales descargados todavía. Usa <strong>⚡ Traer de la CMF</strong> arriba.</div>`;
-    return;
-  }
-  el.innerHTML = state.currentEvents
-    .map(
-      (ev) => `<div class="surface-card p-5 space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-num font-extrabold txt-info">${esc(ev.event_date)}</span>
-          <div class="flex items-center gap-2">
-            ${ev.download_url ? `<a href="${esc(ev.download_url)}" class="btn-soft px-3 py-1 text-xs">⬇ PDF Oficial</a>` : ""}
-            <span class="text-xs font-bold px-2.5 py-0.5 rounded-full pill-neutral">${esc(ev.sentiment)}</span>
-          </div>
+    <!-- Cash Quality Chart + Forensic Audit -->
+    <div class="surface-card p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-base font-bold txt-primary">Utilidad Contable vs. Caja Real (FCO y FCF)</h3>
+          <p class="text-xs txt-muted">Calidad de caja: <strong>${esc(cq.quality_rating || "N/A")}</strong> · Unidad: ${esc(cq.unit || report.reporting_currency)}</p>
         </div>
-        <h4 class="text-sm font-bold txt-primary">${esc(ev.title)}</h4>
-        <p class="text-sm txt-secondary">${esc(ev.summary)}</p>
-        <p class="text-xs pill-warn rounded-lg p-2.5"><strong>Impacto estimado:</strong> ${esc(ev.potential_price_impact)}</p>
-      </div>`
-    )
-    .join("");
+        ${renderCitationBadge(cq.citation)}
+      </div>
+      ${cq.net_income_vs_fco_analysis ? `<p class="text-sm txt-secondary leading-relaxed">${esc(cq.net_income_vs_fco_analysis)}</p>` : ""}
+      <div class="h-64"><canvas id="cash-quality-chart"></canvas></div>
+    </div>
+
+    <details class="surface-card p-5 space-y-4">
+      <summary class="cursor-pointer text-sm font-extrabold txt-gold select-none">
+        🔍 Ver Auditoría Forense Completa (No Recurrentes, Discurso vs. Realidad y Señales Futuras)
+      </summary>
+      <div class="space-y-4 pt-3">
+        <div class="space-y-2.5"><h4 class="text-sm font-bold txt-primary">Efectos No Recurrentes Aislados (One-Offs)</h4>${oneOffs || '<p class="text-sm txt-muted">Sin efectos no recurrentes relevantes.</p>'}</div>
+        <div class="space-y-2.5"><h4 class="text-sm font-bold txt-primary">Consistencia Narrativa (Discurso vs. Realidad)</h4>${narrative || '<p class="text-sm txt-muted">Sin discrepancias relevantes.</p>'}</div>
+        <div class="space-y-2.5"><h4 class="text-sm font-bold txt-primary">Qué Mirar Hacia Adelante (Deuda &lt;12m, CapEx, Covenants)</h4>${forward || '<p class="text-sm txt-muted">Sin señales extraídas.</p>'}</div>
+      </div>
+    </details>`;
+
+  renderCashChart(report.cash_quality_audit?.historical_series || []);
 }
 
 function switchDashTab(tab) {
+  const validTabs = ["resumen", "fundamental", "hype", "grafico", "chat"];
+  if (!validTabs.includes(tab)) tab = "resumen";
   state.activeDashTab = tab;
   document.querySelectorAll("#dash-tabs .sub-tab").forEach((b) => b.classList.toggle("sub-tab-active", b.dataset.tab === tab));
   const hasAnalysis = Boolean(state.currentPayload?.analysis);
-  const alwaysAvailable = ["chat", "grafico", "fundamental", "multitrimestre", "insiders", "hechos"];
-  const allTabs = ["resumen", "chat", "grafico", "fundamental", "multitrimestre", "insiders", "tabla", "forense", "hechos"];
+  const alwaysAvailable = ["fundamental", "hype", "grafico", "chat"];
 
-  allTabs.forEach((t) => {
+  validTabs.forEach((t) => {
     const pane = document.getElementById(`tab-${t}`);
     if (!pane) return;
     if (alwaysAvailable.includes(t)) {
@@ -1199,7 +1565,7 @@ function switchDashTab(tab) {
   });
   document.getElementById("dash-empty").classList.toggle("hidden", hasAnalysis || alwaysAvailable.includes(tab));
 
-  if (["chat", "grafico", "fundamental", "multitrimestre", "insiders"].includes(tab) && typeof window.loadAnalyticsTab === "function") {
+  if (["fundamental", "hype", "grafico", "chat"].includes(tab) && typeof window.loadAnalyticsTab === "function") {
     window.loadAnalyticsTab(tab);
   }
 }
@@ -1402,6 +1768,7 @@ async function initApp() {
   } catch (_) {}
 
   loadMacroTape(); // Non-blocking live market ribbon
+  loadFullMacroPanel(); // Non-blocking full Macro + DF/Emol/El País/NYT panel
   try {
     state.health = await apiFetch("/api/health");
     state.candidatePeriods = state.health.candidate_periods || [];
@@ -1462,6 +1829,24 @@ function setupEventListeners() {
     btn.addEventListener("click", () => switchSection(btn.dataset.section));
   });
 
+  // Home Macro & News mini-tabs
+  document.querySelectorAll("#macro-panel-tabs button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.macroPanelGroup = btn.dataset.mgrp;
+      document.querySelectorAll("#macro-panel-tabs button").forEach((b) => b.classList.remove("bucket-pill-active"));
+      btn.classList.add("bucket-pill-active");
+      renderHomeMacroGrid();
+    });
+  });
+  document.querySelectorAll("#macro-news-tabs button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.macroNewsGroup = btn.dataset.ngrp;
+      document.querySelectorAll("#macro-news-tabs button").forEach((b) => b.classList.remove("bucket-pill-active"));
+      btn.classList.add("bucket-pill-active");
+      renderHomeMacroNews();
+    });
+  });
+
   // Portfolio buckets
   document.querySelectorAll("#bucket-filters .bucket-pill").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1498,8 +1883,10 @@ function setupEventListeners() {
           status: document.getElementById("pos-status").value,
           shares: numOrNull("pos-shares"),
           avg_buy_price: numOrNull("pos-avg"),
+          limit_buy_price: numOrNull("pos-lbuy"),
           target_buy_price: numOrNull("pos-tbuy"),
           target_sell_price: numOrNull("pos-tsell"),
+          limit_sell_price: numOrNull("pos-lsell"),
           notes: document.getElementById("pos-notes").value.trim() || null,
         }),
       });

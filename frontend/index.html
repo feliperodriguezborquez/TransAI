@@ -149,17 +149,54 @@
         <div id="portfolio-cards" class="space-y-3.5"></div>
       </div>
 
-      <!-- Upcoming Earnings Mini-Widget -->
-      <div class="surface-card p-5 space-y-4">
-        <div class="flex items-center justify-between">
-          <h2 class="text-base font-bold txt-primary">Próximos Resultados</h2>
-          <button onclick="switchSection('calendario')" class="text-xs font-bold txt-info hover:underline">Ver calendario →</button>
+      <!-- Right Column: Macro Panel + Upcoming Earnings + Curated News -->
+      <div class="space-y-5">
+        <!-- Live Macro Panel (Chile / Mundo & España / Commodities) -->
+        <div class="surface-card p-5 space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-widest txt-gold">Contexto Macro</span>
+              <h2 class="text-base font-bold txt-primary">Chile, Mundo y Commodities</h2>
+            </div>
+            <div class="flex items-center gap-1 text-[11px]" id="macro-panel-tabs">
+              <button data-mgrp="chile" class="bucket-pill bucket-pill-active px-2.5 py-1 text-[11px]">Chile</button>
+              <button data-mgrp="world" class="bucket-pill px-2.5 py-1 text-[11px]">Mundo/Esp</button>
+              <button data-mgrp="comm" class="bucket-pill px-2.5 py-1 text-[11px]">Commodities</button>
+            </div>
+          </div>
+          <div id="home-macro-grid" class="grid grid-cols-2 gap-2 text-xs">
+            <div class="col-span-2 text-xs txt-muted py-3 text-center">Cargando variables macroeconómicas...</div>
+          </div>
         </div>
-        <p class="text-xs txt-muted">Fechas estimadas y confirmadas de entrega de resultados y cortes de dividendos.</p>
-        <div id="home-upcoming-events" class="space-y-2.5"></div>
-        <button onclick="syncCalendarFromUI()" class="btn-secondary w-full py-2.5 text-xs">
-          ↻ Actualizar fechas desde el mercado
-        </button>
+
+        <!-- Upcoming Earnings Mini-Widget -->
+        <div class="surface-card p-5 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold txt-primary">Próximos Resultados</h2>
+            <button onclick="switchSection('calendario')" class="text-xs font-bold txt-info hover:underline">Ver calendario →</button>
+          </div>
+          <div id="home-upcoming-events" class="space-y-2"></div>
+          <button onclick="syncCalendarFromUI()" class="btn-secondary w-full py-2 text-xs">
+            ↻ Actualizar fechas desde el mercado
+          </button>
+        </div>
+
+        <!-- Curated Press Widget (DF, Emol, El País, El Mundo, NYT) -->
+        <div class="surface-card p-5 space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-widest txt-gold">Prensa Seleccionada</span>
+              <h2 class="text-base font-bold txt-primary">Titulares Clave</h2>
+            </div>
+            <div class="flex items-center gap-1 text-[11px]" id="macro-news-tabs">
+              <button data-ngrp="chile" class="bucket-pill bucket-pill-active px-2.5 py-1 text-[11px]">DF / Emol</button>
+              <button data-ngrp="world" class="bucket-pill px-2.5 py-1 text-[11px]">Esp / NYT</button>
+            </div>
+          </div>
+          <div id="home-macro-news" class="space-y-2">
+            <div class="text-xs txt-muted py-3 text-center">Cargando titulares de prensa...</div>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -238,12 +275,25 @@
         <h1 class="font-display text-2xl sm:text-[26px] txt-primary mt-0.5">Mis Reglas de Compra y Venta</h1>
         <p class="text-sm txt-muted mt-0.5">Define tus criterios propios o sube tu pauta personal para recibir alertas cuando una acción los cumpla.</p>
       </div>
-      <button onclick="runRulesEval()" class="btn-primary px-4 py-2 text-xs">⚡ Evaluar mis empresas ahora</button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="sendRuleAlertsEmailFromUI()" class="btn-secondary px-3.5 py-2 text-xs">✉ Enviar Alertas por Mail</button>
+        <button onclick="runRulesEval()" class="btn-primary px-4 py-2 text-xs">⚡ Evaluar mis empresas ahora</button>
+      </div>
     </div>
 
     <div class="surface-card p-5 space-y-3">
       <h2 class="text-base font-bold txt-primary">Alertas activas hoy</h2>
       <div id="rules-alerts-container" class="space-y-3"></div>
+    </div>
+
+    <div class="surface-card p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold txt-primary">Desglose Regla por Regla (¿Cumple y por cuánto?)</h2>
+          <p class="text-xs txt-muted">Revisa exactamente qué reglas cumple cada acción de tu portafolio o seguimiento y cuánta distancia falta en las demás.</p>
+        </div>
+      </div>
+      <div id="rules-breakdown-container" class="space-y-3"></div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -282,8 +332,10 @@
                 <option value="ev_ebitda_ltm">EV/EBITDA LTM</option>
                 <option value="fcf_yield_ltm_pct">FCF Yield (%)</option>
                 <option value="last_price">Precio acción (CLP)</option>
+                <option value="limit_buy">Precio ≤ Límite Final Compra (Ganga)</option>
                 <option value="target_buy">Precio ≤ Obj. Compra</option>
                 <option value="target_sell">Precio ≥ Obj. Venta</option>
+                <option value="limit_sell">Precio ≥ Límite Final Venta (Techo)</option>
                 <option value="red_flags_alta">Alertas Forenses Altas</option>
                 <option value="delta_ingresos_yoy">Ingresos Δ YoY (%)</option>
                 <option value="delta_ebitda_yoy">EBITDA Δ YoY (%)</option>
@@ -313,7 +365,7 @@
       <div class="surface-card p-6 space-y-4">
         <div>
           <h3 class="text-base font-bold txt-primary">2. Escribir o Subir tu Pauta Personal (IA)</h3>
-          <p class="text-xs txt-muted mt-0.5">Redacta tus reglas con tus palabras o sube un archivo .txt / .pdf. La IA evaluará cada balance contra tu pauta.</p>
+          <p class="text-xs txt-muted mt-0.5">Redacta tus reglas con tus palabras o sube tu planilla <strong>.xlsx</strong>, .csv, .txt o .pdf. La IA evaluará cada balance contra tu pauta.</p>
         </div>
         <form id="text-rule-form" class="space-y-3.5">
           <div class="grid grid-cols-2 gap-3">
@@ -337,8 +389,8 @@
           </div>
           <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
             <label class="btn-soft px-3.5 py-2 text-xs cursor-pointer">
-              📎 Subir archivo .txt / .pdf
-              <input id="tr-file" type="file" accept=".txt,.md,.pdf" class="hidden" />
+              📎 Subir Excel (.xlsx) / .txt / .pdf
+              <input id="tr-file" type="file" accept=".xlsx,.xlsm,.csv,.txt,.md,.pdf" class="hidden" />
             </label>
             <button type="submit" class="btn-primary px-5 py-2.5 text-sm">+ Guardar Pauta IA</button>
           </div>
@@ -442,15 +494,11 @@
 
       <div class="surface-card px-3 flex flex-wrap items-center justify-between gap-2">
         <nav class="flex flex-wrap items-center gap-0.5" id="dash-tabs">
-          <button data-tab="resumen" class="sub-tab sub-tab-active">Resumen CMF</button>
+          <button data-tab="resumen" class="sub-tab sub-tab-active">Resumen y Balance</button>
+          <button data-tab="fundamental" class="sub-tab">Multi-Trimestre y Fundamental</button>
+          <button data-tab="hype" class="sub-tab">Noticias, Hype e Insiders</button>
+          <button data-tab="grafico" class="sub-tab">Gráfico y Bolsa</button>
           <button data-tab="chat" class="sub-tab">Chat Balance</button>
-          <button data-tab="grafico" class="sub-tab">Gráfico y Técnico</button>
-          <button data-tab="fundamental" class="sub-tab">Fundamental</button>
-          <button data-tab="multitrimestre" class="sub-tab">Multi-Trimestre</button>
-          <button data-tab="insiders" class="sub-tab">Insiders (Art. 20)</button>
-          <button data-tab="tabla" class="sub-tab">Tabla QoQ / YoY</button>
-          <button data-tab="forense" class="sub-tab">Forense</button>
-          <button data-tab="hechos" class="sub-tab">Hechos Esenciales</button>
         </nav>
         <button id="btn-rerun-ai" class="hidden btn-secondary px-3 py-1.5 text-xs">↻ Re-analizar IA</button>
       </div>
@@ -463,7 +511,7 @@
           <button onclick="runCmfFetch(false)" class="btn-secondary px-4 py-2.5 text-sm">⬇ Solo descargar PDFs</button>
         </div>
         <p class="text-xs txt-muted">
-          Mientras tanto, ya puedes ver en vivo las pestañas <strong>Gráfico y Técnico</strong>, <strong>Fundamental</strong> y <strong>Multi-Trimestre</strong> de esta empresa arriba.
+          Mientras tanto, ya puedes ver en vivo <strong>Multi-Trimestre y Fundamental</strong>, <strong>Noticias, Hype e Insiders</strong> y <strong>Gráfico y Bolsa</strong> arriba.
         </p>
         <p id="empty-bank-note" class="hidden text-xs pill-warn rounded-xl p-3">
           Nota para Bancos: al presionar <strong>Traer de la CMF y Analizar</strong> descargamos sus Hechos Esenciales oficiales y auditamos sus últimos 5 trimestres financieros automáticamente (y también puedes subir el PDF del balance con <strong>↑ Subir PDF</strong>).
@@ -471,14 +519,10 @@
       </div>
 
       <div id="tab-resumen" class="hidden space-y-5"></div>
-      <div id="tab-chat" class="hidden space-y-4"></div>
-      <div id="tab-grafico" class="hidden space-y-5"></div>
       <div id="tab-fundamental" class="hidden space-y-5"></div>
-      <div id="tab-multitrimestre" class="hidden space-y-5"></div>
-      <div id="tab-insiders" class="hidden space-y-5"></div>
-      <div id="tab-tabla" class="hidden space-y-4"></div>
-      <div id="tab-forense" class="hidden space-y-5"></div>
-      <div id="tab-hechos" class="hidden space-y-4"></div>
+      <div id="tab-hype" class="hidden space-y-5"></div>
+      <div id="tab-grafico" class="hidden space-y-5"></div>
+      <div id="tab-chat" class="hidden space-y-4"></div>
     </div>
 
     <!-- On-Demand Slide-Over PDF Viewer Drawer -->
@@ -642,14 +686,28 @@
             <input id="pos-avg" type="number" step="any" placeholder="Ej. 5900" class="input-field w-full px-3 py-2 text-sm font-num" />
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-sm font-semibold txt-secondary mb-1">Precio objetivo COMPRA</label>
-            <input id="pos-tbuy" type="number" step="any" placeholder="Ej. 6100" class="input-field w-full px-3 py-2 text-sm font-num" />
+        <div class="surface-subtle p-3.5 space-y-3">
+          <div class="text-[11px] font-bold uppercase tracking-wider txt-pos">Precios de Compra (Entrada)</div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold txt-secondary mb-1">Precio Objetivo Compra</label>
+              <input id="pos-tbuy" type="number" step="any" placeholder="Ej. 6100" class="input-field w-full px-3 py-2 text-sm font-num" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold txt-secondary mb-1">Límite Final Compra (Ganga)</label>
+              <input id="pos-lbuy" type="number" step="any" placeholder="Ej. 5400" class="input-field w-full px-3 py-2 text-sm font-num" />
+            </div>
           </div>
-          <div>
-            <label class="block text-sm font-semibold txt-secondary mb-1">Precio objetivo VENTA</label>
-            <input id="pos-tsell" type="number" step="any" placeholder="Ej. 7800" class="input-field w-full px-3 py-2 text-sm font-num" />
+          <div class="text-[11px] font-bold uppercase tracking-wider txt-warn pt-1">Precios de Venta (Salida)</div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold txt-secondary mb-1">Precio Objetivo Venta</label>
+              <input id="pos-tsell" type="number" step="any" placeholder="Ej. 7800" class="input-field w-full px-3 py-2 text-sm font-num" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold txt-secondary mb-1">Límite Final Venta (Techo)</label>
+              <input id="pos-lsell" type="number" step="any" placeholder="Ej. 8800" class="input-field w-full px-3 py-2 text-sm font-num" />
+            </div>
           </div>
         </div>
         <div>
